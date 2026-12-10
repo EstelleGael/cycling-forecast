@@ -8,7 +8,7 @@ import graficas
 import nube
 import progreso
 
-CONTACTO = "quien administra esta aplicación"
+CONTACTO = "estellegael0@gmail.com"
 
 PRIVACIDAD = f"""**Qué guardamos:** tu correo, edad, estatura, nivel, experiencia, y el FTP, peso y horas que registres.
 
