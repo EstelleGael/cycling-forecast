@@ -1,4 +1,4 @@
-"""Cycling Performance Forecast Pro: interfaz Gradio (módulo 9)."""
+"""Cycling Performance Forecast Pro: interfaz Gradio."""
 import os
 
 import gradio as gr
@@ -7,6 +7,7 @@ import pandas as pd
 import datos
 import graficas
 import modelo as m
+import plan
 import temporada as t
 from modelo import pct
 
@@ -18,6 +19,7 @@ def _validar(a):
     limites = {
         "edad": ("La edad", 16, 80),
         "peso": ("El peso (kg)", 40, 150),
+        "estatura": ("La estatura (cm)", 130, 220),
         "ftp": ("El FTP (W)", 80, 500),
         "horas": ("Las horas por semana", 1, 30),
         "experiencia": ("Los años de experiencia", 0, 60),
@@ -29,78 +31,87 @@ def _validar(a):
         raise gr.Error("Los años de experiencia no pueden superar la edad.")
 
 
-def analizar(edad, peso, ftp, horas, nivel, experiencia, objetivo, semanas,
+def analizar(edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, semanas,
              aumento, bloque, guardar):
-    a = dict(edad=edad, peso=peso, ftp=ftp, horas=horas, experiencia=experiencia,
-             objetivo=objetivo, semanas=int(semanas), nivel=nivel.lower())
+    a = dict(edad=edad, peso=peso, estatura=estatura, ftp=ftp, horas=horas,
+             experiencia=experiencia, objetivo=objetivo, semanas=int(semanas),
+             nivel=nivel.lower())
     _validar(a)
 
-    # Diagnóstico
-    d = m.diagnostico(MODELO, a)
-    realista = f"{d['realista']:.2f} W/kg" if d["realista"] else "Mantener tu nivel actual"
-    diagnostico = f"""## Probabilidad: {pct(d['probabilidad'])}
-**Objetivo:** {objetivo:.1f} W/kg en {a['semanas']} semanas · **Dificultad:** {d['dificultad']}
+    # El plan se simula primero porque afecta a la probabilidad
+    temp = t.simular_temporada(horas, a["semanas"], aumento, int(bloque))
+    a["factor_plan"] = t.factor_plan(temp, horas)
+    info = t.picos(temp)
+    nivel_riesgo, interpretacion, detalle = t.alertas(temp)
 
-| Indicador | Valor |
+    d = m.diagnostico(MODELO, a)
+    esc = m.escenarios(MODELO, a)
+    mejor = m.mejor_accion(esc)
+    recs = t.recomendaciones(MODELO, a, temp)
+
+    # Resumen: lo esencial de un vistazo
+    if d["probabilidad"] >= 1:
+        accion = "Ya alcanzaste este objetivo. Fija una meta más alta."
+    elif mejor is None:
+        accion = "Ningún cambio aislado ayuda mucho: amplía el plazo o baja la meta."
+    else:
+        despues = "objetivo alcanzado" if mejor["probabilidad"] >= 1 else pct(mejor["probabilidad"])
+        accion = f"**{mejor['escenario']}** ({pct(d['probabilidad'])} → {despues})"
+    realista = f"{d['realista']:.2f} W/kg" if d["realista"] else "mantener tu nivel actual"
+    resumen = f"""## Probabilidad de éxito: {pct(d['probabilidad'])}
+Llegar a **{objetivo:.1f} W/kg** ({d['ftp_objetivo']:.0f} W) en {a['semanas']} semanas · Dificultad: **{d['dificultad']}**
+
+| | |
+|---|---|
+| 💪 **Mejor acción** | {accion} |
+| 🎯 **Meta realista** | {realista} |
+| 📅 **Cuándo competir** | Semanas {info['ventana'][0]} a {info['ventana'][1]} |
+| {ICONO_RIESGO[nivel_riesgo]} **Riesgo de sobrecarga** | {nivel_riesgo}. {interpretacion} |
+"""
+    if a["factor_plan"] < 0.95:
+        resumen += ("\n⚠️ **Tu plan actual reduce la probabilidad:** aprovecha el "
+                    f"{a['factor_plan']:.0%} de lo que lograría un plan equilibrado.\n")
+
+    # Plan semanal
+    tabla_plan = plan.crear_plan(temp, ftp)
+    primera = tabla_plan.iloc[0]
+    texto_plan = (f"**Tu primera semana ({primera['Horas']:g} h):** {primera['Intervalos']} · "
+                  f"Salida larga: {primera['Salida larga']} · "
+                  f"Rodajes suaves: {primera['Rodajes suaves']}")
+    archivo = plan.exportar_csv(tabla_plan)
+
+    # Detalle
+    diagnostico = f"""| Indicador | Valor |
 |---|---|
 | W/kg actual | {d['wkg']:.2f} |
 | FTP objetivo | {d['ftp_objetivo']:.0f} W |
 | Watts necesarios | {d['watts_faltantes']:.0f} W |
 | Mejora requerida | {d['mejora_pct']:.1f} % |
-| Objetivo realista recomendado | {realista} |
 """
     pronostico = graficas.pronostico(m.pronostico_ftp(a), d["ftp_objetivo"])
-
-    # Escenarios y comparador
-    esc = m.escenarios(MODELO, a)
-    mejor = m.mejor_accion(esc)
-    if d["probabilidad"] >= 1:
-        texto_mejor = "### Ya alcanzaste este objetivo"
-    elif mejor is None:
-        texto_mejor = "### Ningún escenario cambia mucho la probabilidad"
-    else:
-        texto_mejor = (f"### Mejor acción: {mejor['escenario']}\n"
-                       f"Probabilidad: {pct(d['probabilidad'])} → **{pct(mejor['probabilidad'])}**")
     tabla_esc = pd.DataFrame({
         "Escenario": esc["escenario"],
         "Probabilidad": esc["probabilidad"].map(pct),
         "Diferencia": (esc["diferencia"] * 100).map(lambda x: f"{x:+.0f} puntos"),
     })
+    nota_peso = "Los escenarios de peso suponen que mantienes tu FTP."
+    if len(esc) < len(m.ESCENARIOS):
+        nota_peso += (" Se ocultan los que no son recomendables por tu edad o porque "
+                      f"dejarían tu índice de masa corporal por debajo de {m.IMC_MINIMO}.")
     comparador = graficas.objetivos(m.comparar_objetivos(MODELO, a))
-
-    # Temporada
-    temp = t.simular_temporada(horas, a["semanas"], aumento, int(bloque))
-    info = t.picos(temp)
-    fatigadas = ", ".join(t.tramos(info["fatigadas"])) or "ninguno"
-    optimas = ", ".join(t.tramos(info["optimas"])) or "ninguna"
-    texto_picos = f"""🟢 **Semana pico:** {info['pico']} · **Ventana ideal para competir:** {info['ventana'][0]}-{info['ventana'][1]}
-
-🟡 **Semanas óptimas para competir:** {optimas}
-
-🔴 **Periodos de fatiga elevada:** {fatigadas}
-"""
     tabla_temp = pd.DataFrame({
         "Semana": temp["semana"],
-        "Fase": temp["fase"],
-        "Horas": temp["horas"].round(1),
         "Fitness": temp["fitness"].round(0),
         "Fatiga": temp["fatiga"].round(0),
         "Preparación": temp["preparacion"].round(0),
         "Riesgo": temp["riesgo"].map(lambda r: f"{ICONO_RIESGO[r]} {r}"),
     })
-
-    # Alertas y recomendaciones
-    nivel_riesgo, interpretacion, detalle = t.alertas(temp)
-    texto_alertas = (f"## {ICONO_RIESGO[nivel_riesgo]} Nivel de riesgo: {nivel_riesgo}\n"
-                     f"{interpretacion}\n\n")
+    texto_alertas = f"{interpretacion}\n\n"
     if detalle:
         texto_alertas += "| Alerta | Semanas |\n|---|---|\n"
         texto_alertas += "".join(f"| {k} | {v} |\n" for k, v in detalle.items())
     texto_alertas += ("\n*Es una estimación de fatiga y sobrecarga a partir del plan. "
                       "No predice lesiones.*")
-    recs = "## Recomendaciones\n\n" + "\n".join(
-        f"- {r}" for r in t.recomendaciones(MODELO, a, temp)
-    )
 
     if guardar:
         try:
@@ -109,9 +120,13 @@ def analizar(edad, peso, ftp, horas, nivel, experiencia, objetivo, semanas,
             gr.Warning(f"No se pudo guardar el análisis: {e}")
 
     return (
-        diagnostico, pronostico, texto_mejor, tabla_esc, comparador,
-        texto_picos, graficas.carga(temp, info), graficas.preparacion(temp, info),
-        tabla_temp, texto_alertas, recs, gr.Tabs(selected="diagnostico"),
+        resumen,
+        "### Qué hacer\n\n" + "\n".join(f"- {r}" for r in recs),
+        texto_plan, tabla_plan, archivo,
+        diagnostico, pronostico, tabla_esc, nota_peso, comparador,
+        graficas.carga(temp, info), graficas.preparacion(temp, info), tabla_temp,
+        texto_alertas,
+        gr.Tabs(selected="resumen"),
     )
 
 
@@ -134,16 +149,16 @@ def ver_analitica():
 with gr.Blocks(title="Cycling Performance Forecast Pro") as demo:
     gr.Markdown(
         "# 🚴 Cycling Performance Forecast Pro\n"
-        "Planifica tu temporada: probabilidad de lograr tu objetivo, "
-        "escenarios, forma semana a semana y riesgo de sobrecarga."
+        "Descubre si puedes lograr tu objetivo y qué entrenar cada semana."
     )
 
     with gr.Tabs() as pestanas:
-        with gr.Tab("1. Perfil", id="perfil"):
+        with gr.Tab("1. Tu perfil", id="perfil"):
             with gr.Row():
                 with gr.Column():
                     edad = gr.Number(label="Edad", value=30)
-                    peso = gr.Number(label="Peso actual (kg)", value=70)
+                    peso = gr.Number(label="Peso (kg)", value=70)
+                    estatura = gr.Number(label="Estatura (cm)", value=175)
                     ftp = gr.Number(label="FTP actual (W)", value=240)
                     horas = gr.Number(label="Horas disponibles por semana", value=8)
                 with gr.Column():
@@ -151,7 +166,7 @@ with gr.Blocks(title="Cycling Performance Forecast Pro") as demo:
                                      value="Intermedio", label="Nivel")
                     experiencia = gr.Number(label="Años entrenando", value=3)
                     objetivo = gr.Slider(2.5, 6.0, value=4.0, step=0.1, label="Objetivo (W/kg)")
-                    semanas = gr.Radio(m.HORIZONTES, value=24, label="Horizonte (semanas)")
+                    semanas = gr.Radio(m.HORIZONTES, value=24, label="Plazo (semanas)")
             with gr.Accordion("Ajustes del plan de entrenamiento", open=False):
                 aumento = gr.Slider(0, 30, value=6, step=1,
                                     label="Aumento semanal de carga (%)")
@@ -163,27 +178,29 @@ with gr.Blocks(title="Cycling Performance Forecast Pro") as demo:
             )
             boton = gr.Button("Analizar", variant="primary")
 
-        with gr.Tab("2. Diagnóstico", id="diagnostico"):
-            diagnostico = gr.Markdown("Completa tu perfil y pulsa **Analizar**.")
-            plot_pronostico = gr.Plot(show_label=False)
+        with gr.Tab("2. Resumen", id="resumen"):
+            resumen = gr.Markdown("Completa tu perfil y pulsa **Analizar**.")
+            recomendaciones = gr.Markdown()
 
-        with gr.Tab("3. Escenarios", id="escenarios"):
-            texto_mejor = gr.Markdown()
-            tabla_esc = gr.Dataframe(interactive=False)
-            gr.Markdown("Los escenarios de peso suponen que mantienes tu FTP.")
-            plot_objetivos = gr.Plot(show_label=False)
+        with gr.Tab("3. Plan semanal", id="plan"):
+            texto_plan = gr.Markdown("Completa tu perfil y pulsa **Analizar**.")
+            descarga = gr.File(label="Descargar plan (se abre en Excel)")
+            tabla_plan = gr.Dataframe(interactive=False, wrap=True)
 
-        with gr.Tab("4. Evolución semanal", id="evolucion"):
-            texto_picos = gr.Markdown()
-            plot_carga = gr.Plot(show_label=False)
-            plot_preparacion = gr.Plot(show_label=False)
-            tabla_temp = gr.Dataframe(interactive=False)
-
-        with gr.Tab("5. Alertas", id="alertas"):
-            texto_alertas = gr.Markdown()
-
-        with gr.Tab("6. Recomendaciones", id="recomendaciones"):
-            texto_recs = gr.Markdown()
+        with gr.Tab("4. Detalle", id="detalle"):
+            with gr.Accordion("Diagnóstico y pronóstico de FTP", open=True):
+                diagnostico = gr.Markdown()
+                plot_pronostico = gr.Plot(show_label=False)
+            with gr.Accordion("Escenarios y comparador de objetivos", open=False):
+                tabla_esc = gr.Dataframe(interactive=False)
+                nota_peso = gr.Markdown()
+                plot_objetivos = gr.Plot(show_label=False)
+            with gr.Accordion("Evolución semanal", open=False):
+                plot_carga = gr.Plot(show_label=False)
+                plot_preparacion = gr.Plot(show_label=False)
+                tabla_temp = gr.Dataframe(interactive=False)
+            with gr.Accordion("Alertas", open=False):
+                texto_alertas = gr.Markdown()
 
         with gr.Tab("Analítica", id="analitica") as tab_analitica:
             texto_analitica = gr.Markdown()
@@ -196,18 +213,19 @@ with gr.Blocks(title="Cycling Performance Forecast Pro") as demo:
             "Se simulan 10.000 ciclistas (Monte Carlo) y se entrena una regresión "
             "logística sobre ellos. En datos simulados no usados para entrenar: "
             f"AUC {METRICAS['auc']:.2f}, exactitud {METRICAS['accuracy']:.0%}. "
-            "La temporada usa un modelo CTL/ATL simplificado.\n\n"
+            "La temporada usa un modelo CTL/ATL simplificado, y el efecto del plan "
+            "sobre la probabilidad es una regla orientativa.\n\n"
             "**Los datos son sintéticos:** los resultados son orientativos y no "
             "sustituyen a un entrenador ni a un profesional de la salud."
         )
 
     boton.click(
         analizar,
-        inputs=[edad, peso, ftp, horas, nivel, experiencia, objetivo, semanas,
+        inputs=[edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, semanas,
                 aumento, bloque, guardar],
-        outputs=[diagnostico, plot_pronostico, texto_mejor, tabla_esc, plot_objetivos,
-                 texto_picos, plot_carga, plot_preparacion, tabla_temp,
-                 texto_alertas, texto_recs, pestanas],
+        outputs=[resumen, recomendaciones, texto_plan, tabla_plan, descarga,
+                 diagnostico, plot_pronostico, tabla_esc, nota_peso, plot_objetivos,
+                 plot_carga, plot_preparacion, tabla_temp, texto_alertas, pestanas],
     )
     tab_analitica.select(
         ver_analitica, outputs=[texto_analitica, tabla_objetivos, tabla_niveles]

@@ -13,6 +13,7 @@ NIVELES = ["principiante", "intermedio", "avanzado"]
 MEJORA_BASE = {"principiante": 0.10, "intermedio": 0.06, "avanzado": 0.03}  # en 26 semanas
 HORAS_MAX_UTILES = 20  # a partir de aquí, más horas no suman en la simulación
 RUIDO = 0.035          # variabilidad individual en 26 semanas
+IMC_MINIMO = 20        # no se propone bajar de peso por debajo de este IMC
 
 ESCENARIOS = [
     # nombre, horas extra, cambio de peso (kg)
@@ -138,13 +139,18 @@ def entrenar(df):
 
 
 def probabilidad(modelo, a, objetivo, d_horas=0, d_peso=0, semanas=None):
-    """a: diccionario con el perfil del atleta."""
+    """a: diccionario con el perfil del atleta.
+
+    a["factor_plan"] indica cuánto aprovecha el plan el tiempo disponible
+    (1 = plan de referencia); se traduce en semanas efectivas de entrenamiento.
+    """
     wkg = a["ftp"] / (a["peso"] + d_peso)
     if wkg >= objetivo:
         return 1.0
     X = _variables(
         wkg, objetivo, a["edad"], a["horas"] + d_horas,
-        semanas or a["semanas"], a["nivel"], a["experiencia"],
+        (semanas or a["semanas"]) * a.get("factor_plan", 1.0),
+        a["nivel"], a["experiencia"],
     )
     return float(modelo.predict_proba(X)[0, 1])
 
@@ -189,9 +195,19 @@ def objetivo_realista(modelo, a):
     return mejor
 
 
+def peso_saludable(a, d_peso):
+    """¿Es razonable proponer este cambio de peso a este atleta?"""
+    if d_peso >= 0:
+        return True
+    imc = (a["peso"] + d_peso) / (a["estatura"] / 100) ** 2
+    return a["edad"] >= 18 and imc >= IMC_MINIMO
+
+
 def escenarios(modelo, a):
     filas = []
     for nombre, d_horas, d_peso in ESCENARIOS:
+        if not peso_saludable(a, d_peso):
+            continue
         # Los escenarios de peso suponen que el FTP se mantiene
         p = probabilidad(modelo, a, a["objetivo"], d_horas, d_peso)
         filas.append({"escenario": nombre, "probabilidad": p})
@@ -217,11 +233,12 @@ def pronostico_ftp(a, n=3000, semilla=7):
     """Monte Carlo del FTP semana a semana: percentiles 10, 50 y 90."""
     rng = np.random.default_rng(semilla)
     semanas = np.arange(0, a["semanas"] + 1)
+    efectivas = semanas * a.get("factor_plan", 1.0)
     esperada = np.array([
         mejora_esperada(a["edad"], a["horas"], s, a["nivel"], a["experiencia"])[0]
-        for s in semanas
+        for s in efectivas
     ])
     z = rng.normal(0, 1, size=(n, 1))  # cada simulación es un "tipo de respuesta"
-    ftp = a["ftp"] * (1 + esperada + z * RUIDO * np.sqrt(semanas / 26))
+    ftp = a["ftp"] * (1 + esperada + z * RUIDO * np.sqrt(efectivas / 26))
     p10, p50, p90 = np.percentile(ftp, [10, 50, 90], axis=0)
     return pd.DataFrame({"semana": semanas, "p10": p10, "p50": p50, "p90": p90})

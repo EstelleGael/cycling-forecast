@@ -107,6 +107,22 @@ def _evaluar_riesgo(df, horas_base):
     return df
 
 
+def factor_plan(df, horas):
+    """Cuánto aprovecha este plan el tiempo disponible (1 = plan de referencia).
+
+    Compara el fitness acumulado con el de un plan equilibrado (6 % semanal y
+    descarga cada 3 semanas) y descuenta las semanas con riesgo de sobrecarga.
+    Es una regla orientativa, no un ajuste con datos reales.
+    """
+    referencia = simular_temporada(horas, len(df))
+    volumen = df["fitness"].mean() / referencia["fitness"].mean()
+
+    def penalizacion(d):
+        return 1 - 0.6 * (d["riesgo"] == "Alto").mean() - 0.35 * (d["riesgo"] == "Medio").mean()
+
+    return float(np.clip(volumen * penalizacion(df) / penalizacion(referencia), 0.4, 1.1))
+
+
 def picos(df):
     """Semana de mejor rendimiento, ventana de competición y periodos de fatiga."""
     pico = int(df.loc[df["rendimiento"].idxmax(), "semana"])
@@ -186,6 +202,10 @@ def recomendaciones(modelo, a, df):
                 texto += (" Perder peso solo ayuda si mantienes la potencia; "
                           "hazlo de forma gradual y con asesoría.")
             lista.append(texto)
+
+    if a.get("factor_plan", 1) < 0.95:
+        lista.insert(0, "**Ajusta el plan.** Tal como está, rinde menos que uno equilibrado: "
+                        "prueba un aumento semanal del 6 % y una descarga cada 3 semanas.")
 
     if nivel_riesgo == "Alto" or "Fatiga muy por encima del fitness" in detalle:
         lista.append("**Fatiga.** Incluir una semana de descarga y suavizar la progresión.")

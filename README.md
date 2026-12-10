@@ -15,13 +15,15 @@ Responde a cuatro preguntas:
 
 | Pantalla | Contenido |
 |---|---|
-| **Perfil** | Datos del atleta, objetivo en W/kg y horizonte (8, 12, 24 o 52 semanas) |
-| **Diagnóstico** | Probabilidad de éxito, dificultad, objetivo realista y pronóstico de FTP |
-| **Escenarios** | Efecto de entrenar más horas o perder peso, y comparador de objetivos |
-| **Evolución semanal** | Fitness, fatiga, preparación, semana pico y ventana de competición |
-| **Alertas** | Riesgo de fatiga o sobrecarga: bajo, medio o alto |
-| **Recomendaciones** | Consejos según el estado del ciclista |
+| **Tu perfil** | Datos del atleta, objetivo en W/kg y plazo (8, 12, 24 o 52 semanas) |
+| **Resumen** | Probabilidad de éxito, mejor acción, cuándo competir, riesgo y recomendaciones |
+| **Plan semanal** | Intervalos en watts, salida larga y rodajes de cada semana, descargable |
+| **Detalle** | Pronóstico de FTP, escenarios, comparador de objetivos, fitness, fatiga y alertas |
 | **Analítica** | Peso y FTP medios, objetivos más populares y distribución de niveles |
+
+El plan elegido afecta a la probabilidad: uno sin descargas o con subidas
+bruscas la reduce. Los escenarios de pérdida de peso no se proponen a menores de
+edad ni cuando dejarían el índice de masa corporal por debajo de 20.
 
 ## Cómo funciona
 
@@ -43,6 +45,7 @@ Responde a cuatro preguntas:
 | `app.py` | Interfaz Gradio |
 | `modelo.py` | Simulación, regresión logística y escenarios |
 | `temporada.py` | Simulador de temporada, picos de forma, alertas y recomendaciones |
+| `plan.py` | Plan semanal de sesiones y exportación a CSV |
 | `graficas.py` | Gráficas interactivas con Plotly |
 | `datos.py` | Analítica de usuarios en SQLite |
 
