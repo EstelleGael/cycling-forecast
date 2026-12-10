@@ -86,19 +86,30 @@ button[role="tab"][aria-selected="true"] { color: #0b3d91 !important; }
 .aviso { background: #fff1f2; border-left: 4px solid #d7263d; border-radius: 8px;
   padding: 12px 16px; margin-top: 12px; color: #14213d; font-size: 14px; }
 
-.calendario { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.calendario { display: flex; flex-direction: column; gap: 8px; }
 .semana { background: #fff; border: 1px solid #e3e8f0; border-left: 5px solid #0b3d91;
-  border-radius: 10px; padding: 12px 14px; font-size: 13px; color: #334155; }
+  border-radius: 10px; color: #334155; }
 .semana.descarga { border-left-color: #93b4e8; background: #f6f9ff; }
 .semana.puesta { border-left-color: #d7263d; }
-.semana header { display: flex; justify-content: space-between; align-items: baseline; }
-.semana header b { font-size: 15px; color: #14213d; }
-.semana header span { font-size: 18px; font-weight: 800; color: #0b3d91; }
-.semana .fase { font-size: 11px; text-transform: uppercase; letter-spacing: .1em; color: #64748b; margin-bottom: 8px; }
-.semana dt { font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; margin-top: 6px; }
-.semana dd { margin: 0; }
+.semana summary { cursor: pointer; padding: 12px 16px; display: flex; justify-content: space-between;
+  gap: 10px; flex-wrap: wrap; font-size: 14px; }
+.semana summary b { color: #14213d; font-size: 15px; }
+.semana .cifras { font-weight: 700; color: #0b3d91; }
+.dias { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px;
+  padding: 0 12px 12px; }
+.dia { border: 1px solid #e3e8f0; border-radius: 8px; padding: 10px 12px; background: #fff; font-size: 13px; }
+.dia.clave { border-top: 3px solid #d7263d; }
+.dia.libre { background: #f8fafc; color: #94a3b8; }
+.dia .nombre { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+  color: #64748b; margin-bottom: 4px; }
+.dia b { color: #14213d; }
+.dia.libre b { color: #94a3b8; }
+.dia .meta { color: #0b3d91; font-weight: 600; font-size: 12px; }
+.dia ul { margin: 6px 0 8px; padding-left: 16px; }
+.dia li { margin: 2px 0; }
 .insignia { background: #d7263d; color: #fff; font-size: 10px; font-weight: 700; border-radius: 20px;
   padding: 2px 8px; margin-left: 6px; text-transform: uppercase; }
+.insignia.azul { background: #0b3d91; }
 
 .pie { text-align: center; color: #64748b; font-size: 13px; padding: 14px 0 4px; }
 .pie b { color: #0b3d91; }
@@ -157,19 +168,35 @@ def resumen(probabilidad, texto_probabilidad, detalle, tarjetas, aviso=None):
     return html
 
 
-def calendario(tabla, ventana):
-    """Una tarjeta por semana; el color indica la fase."""
+def _dia(nombre, sesiones):
+    if not sesiones:
+        return f'<div class="dia libre"><div class="nombre">{nombre}</div><b>Descanso</b></div>'
+    bloques = []
+    for s in sesiones:
+        meta = f'{round(s["minutos"])} min · TSS {s["tss"]:.0f}' if s["minutos"] else "30-45 min"
+        pasos = "".join(f"<li>{escape(p)}</li>" for p in s["pasos"])
+        bloques.append(f'<b>{escape(s["titulo"])}</b><div class="meta">{meta}</div><ul>{pasos}</ul>')
+    clase = "clave" if any(s["clave"] for s in sesiones) else ""
+    return f'<div class="dia {clase}"><div class="nombre">{nombre}</div>{"".join(bloques)}</div>'
+
+
+def calendario(plan, nombres_dias, ventana):
+    """Una fila desplegable por semana, con los siete días dentro."""
     clases = {"Carga": "", "Descarga": "descarga", "Puesta a punto": "puesta"}
     semanas = []
-    for fila in tabla.to_dict("records"):
-        insignia = ('<span class="insignia">Competir</span>'
-                    if ventana[0] <= fila["Semana"] <= ventana[1] else "")
+    for s in plan:
+        n = s["semana"]
+        insignias = ""
+        if s["test"]:
+            insignias += '<span class="insignia azul">Test FTP</span>'
+        if ventana[0] <= n <= ventana[1]:
+            insignias += '<span class="insignia">Competir</span>'
+        dias = "".join(_dia(nombres_dias[i], s["dias"][i]) for i in range(7))
         semanas.append(
-            f'<div class="semana {clases[fila["Fase"]]}">'
-            f'<header><b>Semana {fila["Semana"]}{insignia}</b><span>{fila["Horas"]:g} h</span></header>'
-            f'<div class="fase">{fila["Fase"]}</div><dl>'
-            f'<dt>Intervalos</dt><dd>{escape(fila["Intervalos"])}</dd>'
-            f'<dt>Salida larga</dt><dd>{escape(fila["Salida larga"])}</dd>'
-            f'<dt>Rodajes suaves</dt><dd>{escape(fila["Rodajes suaves"])}</dd></dl></div>'
+            f'<details class="semana {clases[s["carga"]]}" {"open" if n == 1 else ""}>'
+            f'<summary><span><b>Semana {n}</b> · {s["fase"]} · {s["carga"]}{insignias}</span>'
+            f'<span class="cifras">{s["horas"]:.1f} h · TSS {s["tss"]:.0f} · '
+            f'{s["suave"]:.0%} suave</span></summary>'
+            f'<div class="dias">{dias}</div></details>'
         )
     return f'<div class="calendario">{"".join(semanas)}</div>'

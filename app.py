@@ -35,11 +35,14 @@ def _validar(a):
 
 
 def analizar(edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, semanas,
-             aumento, bloque):
+             aumento, bloque, dias, tipo, optimizar):
     a = dict(edad=edad, peso=peso, estatura=estatura, ftp=ftp, horas=horas,
              experiencia=experiencia, objetivo=objetivo, semanas=int(semanas),
              nivel=nivel.lower())
     _validar(a)
+
+    if optimizar:
+        aumento, bloque = t.optimizar(horas, a["semanas"])
 
     # El plan se simula primero porque afecta a la probabilidad
     temp = t.simular_temporada(horas, a["semanas"], aumento, int(bloque))
@@ -81,12 +84,21 @@ def analizar(edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, sem
     )
 
     # Plan semanal
-    tabla_plan = plan.crear_plan(temp, ftp)
-    primera = tabla_plan.iloc[0]
-    texto_plan = (f"**Tu primera semana ({primera['Horas']:g} h):** {primera['Intervalos']} · "
-                  f"Salida larga: {primera['Salida larga']} · "
-                  f"Rodajes suaves: {primera['Rodajes suaves']}")
-    archivo = plan.exportar_csv(tabla_plan)
+    semanas_plan = plan.crear_plan(temp, ftp, a["nivel"], int(dias), tipo)
+    tests = [str(s["semana"]) for s in semanas_plan if s["test"]]
+    origen = "Calculado para ti" if optimizar else "Con tus ajustes"
+    descarga_texto = f"una semana de descarga cada {int(bloque)} de carga" if bloque else "sin descargas"
+    texto_plan = (
+        f"### Plan {tipo.lower() if tipo != 'Subir mi FTP' else 'para subir tu FTP'} · {int(dias)} días por semana\n"
+        f"**{origen}:** subida de carga del {aumento:g} % semanal y {descarga_texto}.\n\n"
+        f"**Test de FTP:** {'semanas ' + ', '.join(tests) if tests else 'no hay en un plazo tan corto'}. "
+        "Pulsa cada semana para ver sus días."
+    )
+    maximo = max(s["horas"] for s in semanas_plan)
+    if maximo < temp["horas"].max() * 0.85:
+        texto_plan += (f"\n\n⚠️ En {int(dias)} días caben unas {maximo:.0f} horas semanales, "
+                       f"no {horas:g}. Añade un día para aprovechar todo tu tiempo.")
+    archivo = plan.exportar_csv(semanas_plan)
 
     # Detalle
     diagnostico = f"""| Indicador | Valor |
@@ -124,7 +136,7 @@ def analizar(edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, sem
     return (
         resumen,
         "### Qué hacer\n\n" + "\n".join(f"- {r}" for r in recs),
-        texto_plan, estilo.calendario(tabla_plan, info["ventana"]), archivo,
+        texto_plan, estilo.calendario(semanas_plan, plan.DIAS, info["ventana"]), archivo,
         diagnostico, pronostico, tabla_esc, nota_peso, comparador,
         graficas.carga(temp, info), graficas.preparacion(temp, info), tabla_temp,
         texto_alertas,
@@ -165,7 +177,15 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
                         info="Watts de FTP por cada kilo de peso",
                     )
                     semanas = gr.Radio(m.HORIZONTES, value=24, label="Plazo (semanas)")
+                    tipo = gr.Dropdown(plan.OBJETIVOS_TIPO, value="Subir mi FTP",
+                                       label="¿Para qué entrenas?")
+                    dias = gr.Slider(3, 6, value=4, step=1, label="Días de bici por semana")
                     with gr.Accordion("Ajustes del plan", open=False):
+                        optimizar = gr.Checkbox(
+                            value=True,
+                            label="Calcular automáticamente la mejor progresión (recomendado)",
+                        )
+                        gr.Markdown("Desmárcalo para usar tus propios valores:")
                         aumento = gr.Slider(0, 30, value=6, step=1,
                                             label="Aumento semanal de carga (%)")
                         bloque = gr.Slider(0, 8, value=3, step=1,
@@ -253,15 +273,21 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
             f"AUC {METRICAS['auc']:.2f}, exactitud {METRICAS['accuracy']:.0%}. "
             "La temporada usa un modelo CTL/ATL simplificado, y el efecto del plan "
             "sobre la probabilidad es una regla orientativa.\n\n"
+            "**El plan de entrenamiento** se inspira en sesiones publicadas de Tadej "
+            "Pogačar y su entrenador Javier Sola, y en los principios de Allen y Coggan, "
+            "Friel, Seiler y Rønnestad. No es el plan de ningún equipo profesional ni "
+            "está avalado por ellos. La progresión semanal se elige simulando 24 "
+            "combinaciones de carga y descanso.\n\n"
             "**Los datos son sintéticos:** los resultados son orientativos y no "
-            "sustituyen a un entrenador ni a un profesional de la salud."
+            "sustituyen a un entrenador ni a un profesional de la salud. Consulta a un "
+            "médico antes de empezar un plan intenso."
         )
     gr.HTML(estilo.pie())
 
     boton.click(
         analizar,
         inputs=[edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, semanas,
-                aumento, bloque],
+                aumento, bloque, dias, tipo, optimizar],
         outputs=[resumen, recomendaciones, texto_plan, calendario, descarga,
                  diagnostico, plot_pronostico, tabla_esc, nota_peso, plot_objetivos,
                  plot_carga, plot_preparacion, tabla_temp, texto_alertas, pestanas,

@@ -42,6 +42,20 @@ edad ni cuando dejarían el índice de masa corporal por debajo de 20.
 4. **Reglas de riesgo:** fatiga muy por encima del fitness, subidas rápidas de
    carga, saltos de volumen y falta de descargas.
 
+## Planes de entrenamiento
+
+- Calendario de lunes a domingo, de 3 a 6 días de bici por semana.
+- Sesiones completas con calentamiento, series, descansos y vuelta a la calma en watts.
+- Progresión semana a semana, ajustada al nivel y a las horas disponibles.
+- Cuatro enfoques: subir FTP, montaña, gran fondo y criterium.
+- Test de FTP cada 6 a 8 semanas.
+- La subida de carga y la frecuencia de descarga se calculan simulando
+  combinaciones y eligiendo la de mayor rendimiento sin semanas de riesgo.
+
+Se inspira en sesiones publicadas de Tadej Pogačar y su entrenador Javier Sola, y
+en los principios de Allen y Coggan, Friel, Seiler y Rønnestad. No es el plan de
+ningún equipo profesional ni está avalado por ellos.
+
 ## Estructura
 
 | Archivo | Responsabilidad |

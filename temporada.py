@@ -123,6 +123,22 @@ def factor_plan(df, horas):
     return float(np.clip(volumen * penalizacion(df) / penalizacion(referencia), 0.4, 1.1))
 
 
+def optimizar(horas, semanas):
+    """Busca el aumento semanal y la frecuencia de descarga que dan el mejor pico.
+
+    Prueba todas las combinaciones y elige, entre las que tienen menos semanas
+    con riesgo, la que llega con mayor rendimiento a su mejor semana.
+    """
+    def puntuar(opcion):
+        df = simular_temporada(horas, semanas, *opcion)
+        riesgo = 3 * (df["riesgo"] == "Alto").sum() + (df["riesgo"] == "Medio").sum()
+        return (-riesgo, round(df["rendimiento"].max(), 3), round(df["fitness"].mean(), 3))
+
+    # Nunca más de un 10 % semanal, aunque la simulación permitiera más
+    opciones = [(aumento, bloque) for aumento in range(3, 11) for bloque in (2, 3, 4)]
+    return max(opciones, key=puntuar)
+
+
 def picos(df):
     """Semana de mejor rendimiento, ventana de competición y periodos de fatiga."""
     pico = int(df.loc[df["rendimiento"].idxmax(), "semana"])
