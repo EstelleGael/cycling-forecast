@@ -1,0 +1,80 @@
+"""Gráficas interactivas con Plotly."""
+import plotly.graph_objects as go
+
+from modelo import pct
+
+AZUL, NARANJA, GRIS = "#2a78d6", "#eb6834", "#898781"
+VERDE, AMARILLO, ROJO = "#0ca30c", "#fab219", "#d03b3b"
+
+
+def _estilo(fig, titulo, eje_x, eje_y, alto=340):
+    fig.update_layout(
+        title=titulo, xaxis_title=eje_x, yaxis_title=eje_y, height=alto,
+        template="plotly_white", margin=dict(l=50, r=20, t=70, b=50),
+        legend=dict(orientation="h", y=1.02, yanchor="bottom", x=1, xanchor="right"),
+        hovermode="x unified",
+    )
+    return fig
+
+
+def objetivos(tabla):
+    fig = go.Figure(go.Bar(
+        x=[f"{o:.1f}" for o in tabla["objetivo"]],
+        y=tabla["probabilidad"] * 100,
+        text=[pct(p) for p in tabla["probabilidad"]],
+        textposition="outside",
+        marker=dict(color=AZUL, cornerradius=4),
+        hovertemplate="Probabilidad: %{text}<extra></extra>",
+    ))
+    fig.update_yaxes(range=[0, 115])
+    return _estilo(fig, "Probabilidad según el objetivo", "Objetivo (W/kg)", "Probabilidad (%)")
+
+
+def pronostico(df, ftp_objetivo):
+    fig = go.Figure()
+    fig.add_scatter(x=df["semana"], y=df["p90"], line=dict(width=0),
+                    showlegend=False, hoverinfo="skip")
+    fig.add_scatter(x=df["semana"], y=df["p10"], line=dict(width=0), fill="tonexty",
+                    fillcolor="rgba(42,120,214,0.15)", name="Rango del 80 %", hoverinfo="skip")
+    fig.add_scatter(x=df["semana"], y=df["p50"], name="FTP más probable",
+                    line=dict(color=AZUL, width=2), hovertemplate="%{y:.0f} W")
+    fig.add_hline(y=ftp_objetivo, line=dict(color=GRIS, dash="dash"),
+                  annotation_text=f"Objetivo: {ftp_objetivo:.0f} W")
+    return _estilo(fig, "Pronóstico de FTP (Monte Carlo)", "Semana", "FTP (W)")
+
+
+def carga(df, info):
+    fig = go.Figure()
+    fig.add_scatter(x=df["semana"], y=df["fitness"], name="Fitness",
+                    line=dict(color=AZUL, width=2), hovertemplate="%{y:.0f}")
+    fig.add_scatter(x=df["semana"], y=df["fatiga"], name="Fatiga",
+                    line=dict(color=NARANJA, width=2), hovertemplate="%{y:.0f}")
+    for s in info["fatigadas"]:
+        fig.add_vrect(x0=s - 0.5, x1=s + 0.5, fillcolor=ROJO, opacity=0.10, line_width=0)
+    a, b = info["ventana"]
+    fig.add_vrect(x0=a - 0.5, x1=b + 0.5, fillcolor=VERDE, opacity=0.12, line_width=0,
+                  annotation_text="Competir", annotation_position="top left")
+    return _estilo(fig, "Fitness y fatiga (zonas rojas: fatiga elevada)", "Semana",
+                   "Carga diaria media")
+
+
+def preparacion(df, info):
+    colores, estados = [], []
+    for s in df["semana"]:
+        if s == info["pico"]:
+            color, estado = VERDE, "Semana pico"
+        elif s in info["fatigadas"]:
+            color, estado = ROJO, "Fatiga elevada"
+        elif s in info["optimas"]:
+            color, estado = AMARILLO, "Óptima para competir"
+        else:
+            color, estado = "#c3c2b7", "Entrenamiento"
+        colores.append(color)
+        estados.append(estado)
+    fig = go.Figure(go.Bar(
+        x=df["semana"], y=df["preparacion"], customdata=estados,
+        marker=dict(color=colores, cornerradius=3),
+        hovertemplate="%{y:.0f} / 100 · %{customdata}<extra></extra>",
+    ))
+    fig.update_yaxes(range=[0, 105])
+    return _estilo(fig, "Preparación para competir", "Semana", "Puntuación (0-100)", 300)
