@@ -3,7 +3,7 @@ import plotly.graph_objects as go
 
 from modelo import pct
 
-AZUL, NARANJA, GRIS = "#2a78d6", "#eb6834", "#898781"
+AZUL, NARANJA, GRIS = "#1457c0", "#eb6834", "#898781"
 VERDE, AMARILLO, ROJO = "#0ca30c", "#fab219", "#d03b3b"
 
 

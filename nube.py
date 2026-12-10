@@ -71,7 +71,7 @@ def entrar(correo, clave):
 def _con_sesion(sesion, metodo, ruta, **kwargs):
     """Petición autenticada; renueva la sesión si caducó (duran 1 hora)."""
     if not sesion:
-        raise ErrorNube("Primero inicia sesión en la pestaña **Mi cuenta**.")
+        raise ErrorNube("Primero inicia sesión en la pestaña **Progreso**.")
     try:
         return _pedir(metodo, ruta, sesion["token"], **kwargs)
     except ErrorNube as e:

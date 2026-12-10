@@ -8,7 +8,7 @@ import graficas
 import nube
 import progreso
 
-CONTACTO = "estellegael0@gmail.com"
+CONTACTO = "quien administra esta aplicación"
 
 PRIVACIDAD = f"""**Qué guardamos:** tu correo, edad, estatura, nivel, experiencia, y el FTP, peso y horas que registres.
 
@@ -104,12 +104,12 @@ def guardar_objetivo(sesion, analisis, investigacion):
         objetivos = _lista_objetivos(sesion)
     except nube.ErrorNube as e:
         _fallo(e)
-    return "✅ Objetivo guardado. Registra tus avances en **Mi progreso**.", objetivos
+    return "✅ Objetivo guardado. Registra tus avances en **Progreso**.", objetivos
 
 
 def ver_progreso(modelo, sesion, objetivo_id):
     if not sesion:
-        return "Inicia sesión en **Mi cuenta** para ver tu progreso.", None
+        return "Inicia sesión para ver tu progreso.", None
     try:
         objetivo = next((o for o in nube.leer_objetivos(sesion) if o["id"] == objetivo_id), None)
         if objetivo is None:
@@ -123,7 +123,7 @@ def ver_progreso(modelo, sesion, objetivo_id):
 
 def registrar_avance(modelo, sesion, objetivo_id, ftp, peso, horas):
     if not sesion:
-        raise gr.Error("Primero inicia sesión en Mi cuenta.")
+        raise gr.Error("Primero inicia sesión en Progreso.")
     if not objetivo_id:
         raise gr.Error("Primero guarda un objetivo desde Resumen.")
     if ftp is None or not 80 <= ftp <= 500:
@@ -132,6 +132,7 @@ def registrar_avance(modelo, sesion, objetivo_id, ftp, peso, horas):
         raise gr.Error("El peso debe estar entre 40 y 150 kg.")
     if horas is not None and not 0 <= horas <= 40:
         raise gr.Error("Las horas deben estar entre 0 y 40.")
+    horas = horas or None  # el campo vacío llega como 0: significa "no lo sé"
     try:
         nube.guardar_seguimiento(sesion, {
             "objetivo_id": objetivo_id, "fecha": date.today().isoformat(),
@@ -148,7 +149,7 @@ def registrar_avance(modelo, sesion, objetivo_id, ftp, peso, horas):
 def comunidad(sesion):
     vacio = pd.DataFrame()
     if not sesion:
-        return "Inicia sesión en **Mi cuenta** para ver las estadísticas.", vacio, vacio
+        return "Inicia sesión para ver las estadísticas.", vacio, vacio
     try:
         r = nube.estadisticas(sesion)
     except nube.ErrorNube as e:

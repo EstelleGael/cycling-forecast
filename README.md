@@ -1,4 +1,6 @@
-# 🚴 Cycling Performance Forecast Pro
+# 🚴 Cycling Performance Forecast · Titanes Sport Clinic
+
+Diseño y desarrollo: **Gael Estelle Márquez**
 
 Aplicación web de analítica deportiva para que ciclistas, entrenadores y clubes
 planifiquen una temporada. Combina simulación Monte Carlo, machine learning y un
@@ -45,6 +47,7 @@ edad ni cuando dejarían el índice de masa corporal por debajo de 20.
 | Archivo | Responsabilidad |
 |---|---|
 | `app.py` | Interfaz Gradio |
+| `estilo.py` | Identidad visual: tema, tarjetas y calendario |
 | `modelo.py` | Simulación, regresión logística y escenarios |
 | `temporada.py` | Simulador de temporada, picos de forma, alertas y recomendaciones |
 | `plan.py` | Plan semanal de sesiones y exportación a CSV |
