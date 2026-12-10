@@ -9,6 +9,7 @@ import cuenta
 import estilo
 import graficas
 import modelo as m
+import perfil
 import plan
 import temporada as t
 from modelo import pct
@@ -34,12 +35,34 @@ def _validar(a):
         raise gr.Error("Los años de experiencia no pueden superar la edad.")
 
 
+def _validar_potencias(p5s, p1m, p5m, ftp):
+    """Devuelve las potencias informadas. Un campo vacío o en 0 se ignora."""
+    campos = [("5s", "5 segundos", p5s, 200, 2500), ("1min", "1 minuto", p1m, 100, 1200),
+              ("5min", "5 minutos", p5m, 80, 700)]
+    potencias = {}
+    for clave, nombre, valor, minimo, maximo in campos:
+        if not valor:
+            continue
+        if not minimo <= valor <= maximo:
+            raise gr.Error(f"La potencia de {nombre} debe estar entre {minimo} y {maximo} W.")
+        potencias[clave] = valor
+    # A menor duración, más potencia
+    en_orden = [*potencias.values(), ftp]
+    if any(corta < larga for corta, larga in zip(en_orden, en_orden[1:])):
+        raise gr.Error("Revisa tus potencias: en esfuerzos más cortos debe haber más watts "
+                       "(5 s > 1 min > 5 min > FTP).")
+    return potencias
+
+
 def analizar(edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, semanas,
-             aumento, bloque, dias, tipo, optimizar):
+             aumento, bloque, dias, tipo, optimizar,
+             p5s=None, p1m=None, p5m=None, sexo="Hombre", perfil_elegido=perfil.AUTOMATICO):
     a = dict(edad=edad, peso=peso, estatura=estatura, ftp=ftp, horas=horas,
              experiencia=experiencia, objetivo=objetivo, semanas=int(semanas),
              nivel=nivel.lower())
     _validar(a)
+    potencias = _validar_potencias(p5s, p1m, p5m, ftp)
+    ciclista = perfil.detectar(peso, estatura, ftp, tipo, sexo, potencias, perfil_elegido)
 
     if optimizar:
         aumento, bloque = t.optimizar(horas, a["semanas"])
@@ -81,10 +104,10 @@ def analizar(edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, sem
             ("Riesgo de sobrecarga", nivel_riesgo, interpretacion, COLOR_RIESGO[nivel_riesgo]),
         ],
         aviso,
-    )
+    ) + estilo.perfil(ciclista)
 
     # Plan semanal
-    semanas_plan = plan.crear_plan(temp, ftp, a["nivel"], int(dias), tipo)
+    semanas_plan = plan.crear_plan(temp, ftp, a["nivel"], int(dias), tipo, ciclista)
     tests = [str(s["semana"]) for s in semanas_plan if s["test"]]
     origen = "Calculado para ti" if optimizar else "Con tus ajustes"
     descarga_texto = f"una semana de descarga cada {int(bloque)} de carga" if bloque else "sin descargas"
@@ -94,6 +117,10 @@ def analizar(edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, sem
         f"**Test de FTP:** {'semanas ' + ', '.join(tests) if tests else 'no hay en un plazo tan corto'}. "
         "Pulsa cada semana para ver sus días."
     )
+    nota_perfil = " (aproximado)" if ciclista["origen"] == "aproximado" else ""
+    texto_plan += f"\n\n**Adaptado a tu perfil:** {ciclista['nombre']}{nota_perfil}."
+    if ciclista["debil"]:
+        texto_plan += " En la fase base trabajas tu punto débil y después potencias tu fortaleza."
     maximo = max(s["horas"] for s in semanas_plan)
     if maximo < temp["horas"].max() * 0.85:
         texto_plan += (f"\n\n⚠️ En {int(dias)} días caben unas {maximo:.0f} horas semanales, "
@@ -191,6 +218,23 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
                         bloque = gr.Slider(0, 8, value=3, step=1,
                                            label="Semanas de carga antes de descansar",
                                            info="0 = sin semanas de descarga")
+            with gr.Accordion("¿Qué tipo de ciclista eres? (opcional)", open=False):
+                gr.Markdown(
+                    "Si conoces tus **mejores potencias** (aparecen en la curva de potencia de "
+                    "TrainingPeaks, Strava o Garmin), escribe al menos dos. Si no, deja los "
+                    "campos vacíos y estimaremos tu perfil de forma aproximada."
+                )
+                with gr.Row():
+                    p5s = gr.Number(label="Mejor potencia en 5 segundos (W)", value=None)
+                    p1m = gr.Number(label="Mejor potencia en 1 minuto (W)", value=None)
+                    p5m = gr.Number(label="Mejor potencia en 5 minutos (W)", value=None)
+                with gr.Row():
+                    sexo = gr.Radio(["Hombre", "Mujer"], value="Hombre",
+                                    label="Tabla de referencia")
+                    perfil_elegido = gr.Dropdown(
+                        [perfil.AUTOMATICO, *perfil.PERFILES], value=perfil.AUTOMATICO,
+                        label="Mi perfil",
+                    )
             boton = gr.Button("Analizar mi rendimiento", variant="primary", size="lg")
 
         with gr.Tab("Resumen", id="resumen"):
@@ -287,7 +331,8 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
     boton.click(
         analizar,
         inputs=[edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, semanas,
-                aumento, bloque, dias, tipo, optimizar],
+                aumento, bloque, dias, tipo, optimizar,
+                p5s, p1m, p5m, sexo, perfil_elegido],
         outputs=[resumen, recomendaciones, texto_plan, calendario, descarga,
                  diagnostico, plot_pronostico, tabla_esc, nota_peso, plot_objetivos,
                  plot_carga, plot_preparacion, tabla_temp, texto_alertas, pestanas,

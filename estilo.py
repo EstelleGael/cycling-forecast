@@ -86,6 +86,16 @@ button[role="tab"][aria-selected="true"] { color: #0b3d91 !important; }
 .aviso { background: #fff1f2; border-left: 4px solid #d7263d; border-radius: 8px;
   padding: 12px 16px; margin-top: 12px; color: #14213d; font-size: 14px; }
 
+.perfil { background: #fff; border: 1px solid #e3e8f0; border-left: 5px solid #0b3d91;
+  border-radius: 12px; padding: 14px 18px; margin-top: 12px; }
+.perfil.estimado { border-left: 5px dashed #94a3b8; }
+.perfil .etiqueta { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #64748b; }
+.perfil .valor { font-size: 23px; font-weight: 800; color: #14213d; margin: 4px 0; }
+.perfil .nota { font-size: 14px; color: #475569; }
+.origen { font-size: 11px; font-weight: 700; text-transform: uppercase; border-radius: 20px;
+  padding: 3px 10px; margin-left: 10px; vertical-align: middle; background: #0b3d91; color: #fff; }
+.perfil.estimado .origen { background: #fff; color: #475569; border: 1px solid #94a3b8; }
+
 .calendario { display: flex; flex-direction: column; gap: 8px; }
 .semana { background: #fff; border: 1px solid #e3e8f0; border-left: 5px solid #0b3d91;
   border-radius: 10px; color: #334155; }
@@ -178,6 +188,17 @@ def _dia(nombre, sesiones):
         bloques.append(f'<b>{escape(s["titulo"])}</b><div class="meta">{meta}</div><ul>{pasos}</ul>')
     clase = "clave" if any(s["clave"] for s in sesiones) else ""
     return f'<div class="dia {clase}"><div class="nombre">{nombre}</div>{"".join(bloques)}</div>'
+
+
+def perfil(p):
+    """Tarjeta con el tipo de ciclista y de dónde sale ese dato."""
+    etiquetas = {"datos": "Basado en tus datos", "aproximado": "Aproximado",
+                 "elegido": "Elegido por ti"}
+    clase = "estimado" if p["origen"] == "aproximado" else ""
+    return (f'<div class="perfil {clase}"><div class="etiqueta">Tu perfil de ciclista</div>'
+            f'<div class="valor">{escape(p["nombre"])}'
+            f'<span class="origen">{etiquetas[p["origen"]]}</span></div>'
+            f'<div class="nota">{escape(p["explicacion"])}</div></div>')
 
 
 def calendario(plan, nombres_dias, ventana):

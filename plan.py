@@ -41,7 +41,16 @@ SESIONES = {
     "cortas": dict(nombre="Series 30/15", pasos=[(2, 6), (3, 6), (3, 7), (3, 8), (3, 9), (4, 8)],
                    zona=(1.15, 1.25), descanso=3,
                    nota="30 s fuerte y 15 s suave durante cada bloque"),
+    # Cada "serie" es 1 minuto: 15 s a tope y 45 s suaves
+    "sprint": dict(nombre="Sprints", pasos=[(5, 1), (6, 1), (8, 1), (9, 1), (10, 1), (12, 1)],
+                   zona=(0.85, 0.95), descanso=3,
+                   nota="Sal desde baja velocidad y pedalea al máximo"),
 }
+
+# Sesión característica de cada perfil y sesión que trabaja cada punto débil
+SESION_PERFIL = {"Sprinter": "sprint", "Puncheur": "cortas", "Escalador": "torque",
+                 "Contrarrelojista": "umbral"}
+SESION_DEBIL = {"5s": "sprint", "1min": "cortas", "5min": "vo2", "ftp": "umbral"}
 
 # dos sesiones clave por fase: (Base, Construcción, Específico)
 ENFOQUE = {
@@ -90,8 +99,10 @@ def _intervalos(tipo, paso, ftp, recorte=1.0):
     bajo, alto = s["zona"]
     pasos = [
         f"Calentamiento: 15 min a {_watts(ftp, 0.50, 0.70)}",
-        f"{reps} × {minutos} min a {_watts(ftp, bajo, alto)}",
-        f"Descanso entre series: {s['descanso']} min suaves",
+        (f"{reps} sprints de 15 s a tope, cada uno seguido de 45 s suaves"
+         if tipo == "sprint" else f"{reps} × {minutos} min a {_watts(ftp, bajo, alto)}"),
+        (f"Recupera {s['descanso'] + 1} min suaves entre un sprint y otro" if tipo == "sprint"
+         else f"Descanso entre series: {s['descanso']} min suaves"),
         s["nota"],
         f"Vuelta a la calma: 10 min a {_watts(ftp, 0.40, 0.55)}",
     ]
@@ -128,11 +139,31 @@ def _gimnasio(fase):
     ], 0)
 
 
-def semana_de_entrenamiento(horas, fase_carga, fase, paso, ftp, nivel, dias, tipo, test=False):
+def sesiones_clave(tipo, fase, perfil=None):
+    """Las dos sesiones intensas de la fase, adaptadas al perfil del ciclista.
+
+    Base: se trabaja el punto débil (si se conoce por sus datos).
+    Construcción y Específico: se potencia la especialidad.
+    """
+    primera, segunda = ENFOQUE[tipo][FASES.index(fase)]
+    if not perfil:
+        return [primera, segunda]
+    especial = SESION_PERFIL.get(perfil["nombre"])
+    if fase == "Base" and perfil["debil"]:
+        especial = SESION_DEBIL[perfil["debil"]]
+    if not especial:
+        return [primera, segunda]
+    if especial == primera:
+        primera = segunda
+    return [primera, especial]
+
+
+def semana_de_entrenamiento(horas, fase_carga, fase, paso, ftp, nivel, dias, tipo, test=False,
+                            perfil=None):
     """Devuelve {número_de_día: [sesiones]} para una semana."""
     dias_bici = DIAS_DE_BICI[dias]
     total = horas * 60
-    claves = ENFOQUE[tipo][FASES.index(fase)]
+    claves = sesiones_clave(tipo, fase, perfil)
 
     if fase_carga == "Descarga":
         n_clave = 0
@@ -140,6 +171,9 @@ def semana_de_entrenamiento(horas, fase_carga, fase, paso, ftp, nivel, dias, tip
         n_clave = 1
     else:
         n_clave = 2
+    # Con una sola sesión intensa, se alterna entre las dos semana a semana
+    if n_clave == 1 and paso % 2:
+        claves = claves[::-1]
     recorte = 0.6 if fase_carga == "Puesta a punto" else 1.0
 
     clave = []
@@ -190,7 +224,7 @@ def semana_de_entrenamiento(horas, fase_carga, fase, paso, ftp, nivel, dias, tip
     return semana
 
 
-def crear_plan(temporada, ftp, nivel, dias, tipo):
+def crear_plan(temporada, ftp, nivel, dias, tipo, perfil=None):
     """Lista de semanas con sus sesiones, a partir de la temporada simulada."""
     total = len(temporada)
     plan, ultimo_test, paso, fase_anterior, anterior = [], 0, 0, None, None
@@ -206,7 +240,8 @@ def crear_plan(temporada, ftp, nivel, dias, tipo):
         if test:
             ultimo_test = s.semana
 
-        sesiones = semana_de_entrenamiento(s.horas, s.fase, fase, paso, ftp, nivel, dias, tipo, test)
+        sesiones = semana_de_entrenamiento(s.horas, s.fase, fase, paso, ftp, nivel, dias, tipo,
+                                           test, perfil)
         todas = [x for lista in sesiones.values() for x in lista]
         minutos = sum(x["minutos"] for x in todas)
         plan.append({

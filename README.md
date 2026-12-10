@@ -49,6 +49,10 @@ edad ni cuando dejarían el índice de masa corporal por debajo de 20.
 - Progresión semana a semana, ajustada al nivel y a las horas disponibles.
 - Cuatro enfoques: subir FTP, montaña, gran fondo y criterium.
 - Test de FTP cada 6 a 8 semanas.
+- Perfil de ciclista (sprinter, puncheur, escalador, contrarrelojista o
+  todoterreno). Con potencias de 5 s, 1 min o 5 min se calcula a partir de la
+  escala de Coggan; sin ellas se muestra como **aproximado**. El plan trabaja el
+  punto débil en la fase base y potencia la especialidad después.
 - La subida de carga y la frecuencia de descarga se calculan simulando
   combinaciones y eligiendo la de mayor rendimiento sin semanas de riesgo.
 
