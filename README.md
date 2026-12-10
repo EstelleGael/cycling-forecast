@@ -24,6 +24,23 @@ Responde a cuatro preguntas:
 | **Mi progreso** | FTP real frente al pronóstico, ritmo y probabilidad actualizada |
 | **Mi cuenta** | Registro, inicio de sesión, aviso de privacidad y borrado de la cuenta |
 | **Comunidad** | Peso y FTP medios, objetivos más populares y distribución de niveles |
+| **Club** | Registro de entrenamientos, racha, medallas, reto del mes, competencias, clasificación y panel del entrenador |
+
+### Club Titanes
+
+- La **racha** cuenta semanas seguidas con al menos 2 días de entrenamiento, para
+  que descansar no la rompa.
+- La **clasificación** es voluntaria y muestra solo apodo y cifras de constancia
+  y progreso, nunca correo, peso ni edad.
+- El **panel del entrenador** muestra solo a quienes lo autorizan. Para nombrar a
+  un entrenador, ejecuta en el editor SQL de Supabase:
+
+  ```sql
+  insert into public.entrenadores
+  select id from auth.users where email = 'correo-del-entrenador@ejemplo.com';
+  ```
+
+- Al escribir la fecha de una competencia, el plan de entrenamiento termina ese día.
 
 El plan elegido afecta a la probabilidad: uno sin descargas o con subidas
 bruscas la reduce. Los escenarios de pérdida de peso no se proponen a menores de
@@ -71,6 +88,8 @@ ningún equipo profesional ni está avalado por ellos.
 | `plan.py` | Plan semanal de sesiones y exportación a CSV |
 | `graficas.py` | Gráficas interactivas con Plotly |
 | `cuenta.py` | Pantallas de cuenta, progreso y comunidad |
+| `club.py` | Rachas, medallas, competencias, clasificación y panel del entrenador |
+| `perfil.py` | Detección del perfil de ciclista |
 | `nube.py` | Conexión con Supabase (autenticación y datos) |
 | `progreso.py` | Comparación de resultados reales con el pronóstico |
 | `calibrar.py` | Mide si las probabilidades aciertan, con resultados reales |

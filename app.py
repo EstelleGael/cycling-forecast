@@ -1,10 +1,12 @@
 """Cycling Performance Forecast · Titanes Sport Clinic: interfaz Gradio."""
 import os
+from datetime import date
 from functools import partial
 
 import gradio as gr
 import pandas as pd
 
+import club
 import cuenta
 import estilo
 import graficas
@@ -54,9 +56,23 @@ def _validar_potencias(p5s, p1m, p5m, ftp):
     return potencias
 
 
+def semanas_hasta(fecha_carrera, hoy=None):
+    """Semanas de plan hasta una competencia, para terminar justo esa semana."""
+    try:
+        dias = (date.fromisoformat(fecha_carrera.strip()) - (hoy or date.today())).days
+    except ValueError:
+        raise gr.Error("Escribe la fecha como AAAA-MM-DD, por ejemplo 2027-03-15.")
+    if not 21 <= dias <= 364:
+        raise gr.Error("Para armar el plan, la competencia debe estar entre 3 y 52 semanas.")
+    return -(-dias // 7)  # redondeo hacia arriba
+
+
 def analizar(edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, semanas,
              aumento, bloque, dias, tipo, optimizar,
-             p5s=None, p1m=None, p5m=None, sexo="Hombre", perfil_elegido=perfil.AUTOMATICO):
+             p5s=None, p1m=None, p5m=None, sexo="Hombre", perfil_elegido=perfil.AUTOMATICO,
+             fecha_carrera=""):
+    if (fecha_carrera or "").strip():
+        semanas = semanas_hasta(fecha_carrera)  # la competencia manda sobre el plazo
     a = dict(edad=edad, peso=peso, estatura=estatura, ftp=ftp, horas=horas,
              experiencia=experiencia, objetivo=objetivo, semanas=int(semanas),
              nivel=nivel.lower())
@@ -204,6 +220,10 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
                         info="Watts de FTP por cada kilo de peso",
                     )
                     semanas = gr.Radio(m.HORIZONTES, value=24, label="Plazo (semanas)")
+                    fecha_carrera = gr.Textbox(
+                        label="Fecha de tu competencia (opcional)", placeholder="2027-03-15",
+                        info="Si la escribes, el plan termina ese día y reemplaza el plazo",
+                    )
                     tipo = gr.Dropdown(plan.OBJETIVOS_TIPO, value="Subir mi FTP",
                                        label="¿Para qué entrenas?")
                     dias = gr.Slider(3, 6, value=4, step=1, label="Días de bici por semana")
@@ -310,6 +330,50 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
                     tabla_niveles = gr.Dataframe(label="Distribución de niveles",
                                                  interactive=False)
 
+        with gr.Tab("Club", id="club") as tab_club:
+            mi_club = gr.Markdown("Inicia sesión en **Progreso** para usar el club.")
+
+            with gr.Accordion("✅ Registrar entrenamiento", open=True):
+                with gr.Row():
+                    act_tipo = gr.Dropdown(club.TIPOS_SESION, value="Rodaje suave",
+                                           label="¿Qué hiciste?")
+                    act_fecha = gr.Textbox(label="Fecha", placeholder="Vacío = hoy")
+                with gr.Row():
+                    act_minutos = gr.Number(label="Duración (minutos)", value=60)
+                    act_km = gr.Number(label="Kilómetros", value=0)
+                act_esfuerzo = gr.Slider(1, 10, value=5, step=1, label="¿Cómo te sentiste?",
+                                         info="1 = muy fácil · 10 = agotado")
+                boton_actividad = gr.Button("Hecho", variant="primary")
+
+            with gr.Accordion("🏁 Mis competencias", open=False) as ver_carreras:
+                texto_carreras = gr.Markdown()
+                with gr.Row():
+                    comp_nombre = gr.Textbox(label="Nombre")
+                    comp_fecha = gr.Textbox(label="Fecha", placeholder="2027-03-15")
+                with gr.Row():
+                    comp_km = gr.Number(label="Distancia (km)", value=0)
+                    comp_resultado = gr.Textbox(label="Resultado (cuando termine)",
+                                                placeholder="3.º de mi categoría, 2 h 45")
+                boton_carrera = gr.Button("Guardar competencia")
+                tabla_carreras = gr.Dataframe(interactive=False)
+
+            with gr.Accordion("🏆 Clasificación Titanes", open=False) as ver_tabla:
+                orden = gr.Radio(list(club.ORDENES), value="Racha", label="Ordenar por")
+                texto_ranking = gr.Markdown()
+                tabla_clasificacion = gr.Dataframe(interactive=False)
+                gr.HTML(estilo.seccion("Mi participación"))
+                apodo = gr.Textbox(label="Apodo", max_length=20)
+                en_ranking = gr.Checkbox(label="Aparecer en la clasificación")
+                comparte = gr.Checkbox(
+                    label="Compartir mi actividad con los entrenadores de Titanes"
+                )
+                boton_preferencias = gr.Button("Guardar preferencias")
+                estado_preferencias = gr.Markdown()
+
+            with gr.Accordion("📋 Panel del entrenador", open=False) as ver_entrenador:
+                texto_panel = gr.Markdown()
+                tabla_panel = gr.Dataframe(interactive=False)
+
     with gr.Accordion("Cómo funciona", open=False):
         gr.Markdown(
             "Se simulan 10.000 ciclistas (Monte Carlo) y se entrena una regresión "
@@ -332,7 +396,7 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
         analizar,
         inputs=[edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, semanas,
                 aumento, bloque, dias, tipo, optimizar,
-                p5s, p1m, p5m, sexo, perfil_elegido],
+                p5s, p1m, p5m, sexo, perfil_elegido, fecha_carrera],
         outputs=[resumen, recomendaciones, texto_plan, calendario, descarga,
                  diagnostico, plot_pronostico, tabla_esc, nota_peso, plot_objetivos,
                  plot_carga, plot_preparacion, tabla_temp, texto_alertas, pestanas,
@@ -365,6 +429,31 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
         inputs=[sesion, mis_objetivos, avance_ftp, avance_peso, avance_horas],
         outputs=salida_progreso,
     )
+    # Club
+    tab_club.select(club.mi_resumen, inputs=[sesion], outputs=[mi_club])
+    tab_club.select(club.mis_preferencias, inputs=[sesion],
+                    outputs=[apodo, en_ranking, comparte])
+    boton_actividad.click(
+        club.registrar_actividad,
+        inputs=[sesion, act_fecha, act_tipo, act_minutos, act_km, act_esfuerzo],
+        outputs=[mi_club],
+    )
+    salida_carreras = [texto_carreras, tabla_carreras, fecha_carrera]
+    ver_carreras.expand(club.lista_competencias, inputs=[sesion], outputs=salida_carreras)
+    boton_carrera.click(
+        club.guardar_competencia,
+        inputs=[sesion, comp_nombre, comp_fecha, comp_km, comp_resultado],
+        outputs=salida_carreras,
+    )
+    salida_ranking = [texto_ranking, tabla_clasificacion]
+    ver_tabla.expand(club.ver_ranking, inputs=[sesion, orden], outputs=salida_ranking)
+    orden.change(club.ver_ranking, inputs=[sesion, orden], outputs=salida_ranking)
+    boton_preferencias.click(
+        club.guardar_preferencias, inputs=[sesion, apodo, en_ranking, comparte],
+        outputs=[estado_preferencias],
+    ).success(club.ver_ranking, inputs=[sesion, orden], outputs=salida_ranking)
+    ver_entrenador.expand(club.ver_panel, inputs=[sesion], outputs=[texto_panel, tabla_panel])
+
     ver_comunidad.expand(
         cuenta.comunidad, inputs=[sesion],
         outputs=[texto_comunidad, tabla_objetivos, tabla_niveles],

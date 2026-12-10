@@ -14,7 +14,13 @@ PRIVACIDAD = f"""**Qué guardamos:** tu correo, edad, estatura, nivel, experienc
 
 **Para qué:** para mostrarte tu progreso. Solo si marcas la segunda casilla, usamos tus datos sin tu correo para comprobar y mejorar las predicciones.
 
-**Quién los ve:** tú. Las estadísticas de la comunidad son promedios y solo aparecen con 5 personas o más. No vendemos ni compartimos tus datos.
+**En el Club:** también guardamos tus entrenamientos, kilómetros, nivel de esfuerzo y competencias.
+
+**Quién los ve:** tú. Y solo si lo activas en el Club:
+- *Clasificación:* los demás ven tu apodo, racha, número de sesiones, kilómetros y porcentaje de mejora. Nunca tu correo, peso ni edad.
+- *Entrenadores de Titanes:* ven tu apodo, actividad reciente, esfuerzo, racha y próxima competencia.
+
+Las estadísticas de la comunidad son promedios y solo aparecen con 5 personas o más. No vendemos tus datos.
 
 **Dónde:** en Supabase (servidores en Estados Unidos).
 

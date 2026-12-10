@@ -8,8 +8,8 @@ import os
 
 import httpx
 
-URL = os.environ.get("SUPABASE_URL", "https://klrgraxqfbcnlcrxzsqn.supabase.co")
-CLAVE = os.environ.get("SUPABASE_KEY", "sb_publishable_ijvzn8bNOhXxC2ecHWx4lw_JZFEvUbQ")
+URL = os.environ.get("SUPABASE_URL", "https://tzfkscsiqeoycycrkfgz.supabase.co")
+CLAVE = os.environ.get("SUPABASE_KEY", "sb_publishable_Juo0b8v4U2r1yVltWhD6ig_snh12Oyd")
 
 
 class ErrorNube(Exception):
@@ -116,6 +116,55 @@ def leer_seguimientos(sesion, objetivo_id):
 
 def estadisticas(sesion):
     return _con_sesion(sesion, "POST", "/rest/v1/rpc/estadisticas", json={})
+
+
+def leer_miembro(sesion):
+    filas = _con_sesion(sesion, "GET", "/rest/v1/miembros?select=*")
+    return filas[0] if filas else None
+
+
+def guardar_miembro(sesion, miembro):
+    try:
+        _con_sesion(sesion, "POST", "/rest/v1/miembros?on_conflict=user_id",
+                    json={**miembro, "user_id": sesion["id"] if sesion else None},
+                    headers={"Prefer": "resolution=merge-duplicates"})
+    except ErrorNube as e:
+        if getattr(e, "estado", None) == 409:
+            raise ErrorNube("Ese apodo ya está en uso. Elige otro.")
+        raise
+
+
+def guardar_actividad(sesion, actividad):
+    """Una por día y tipo: si se repite, se actualiza."""
+    _con_sesion(sesion, "POST", "/rest/v1/actividades?on_conflict=user_id,fecha,tipo",
+                json={**actividad, "user_id": sesion["id"] if sesion else None},
+                headers={"Prefer": "resolution=merge-duplicates"})
+
+
+def leer_actividades(sesion):
+    return _con_sesion(sesion, "GET", "/rest/v1/actividades?select=*&order=fecha.desc&limit=1000")
+
+
+def guardar_competencia(sesion, competencia):
+    _con_sesion(sesion, "POST", "/rest/v1/competencias?on_conflict=user_id,nombre,fecha",
+                json={**competencia, "user_id": sesion["id"] if sesion else None},
+                headers={"Prefer": "resolution=merge-duplicates"})
+
+
+def leer_competencias(sesion):
+    return _con_sesion(sesion, "GET", "/rest/v1/competencias?select=*&order=fecha.asc")
+
+
+def ranking(sesion):
+    return _con_sesion(sesion, "POST", "/rest/v1/rpc/ranking", json={})
+
+
+def es_entrenador(sesion):
+    return bool(_con_sesion(sesion, "GET", "/rest/v1/entrenadores?select=user_id"))
+
+
+def panel_entrenador(sesion):
+    return _con_sesion(sesion, "POST", "/rest/v1/rpc/panel_entrenador", json={})
 
 
 def borrar_cuenta(sesion):
