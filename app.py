@@ -1,10 +1,11 @@
 """Cycling Performance Forecast Pro: interfaz Gradio."""
 import os
+from functools import partial
 
 import gradio as gr
 import pandas as pd
 
-import datos
+import cuenta
 import graficas
 import modelo as m
 import plan
@@ -32,7 +33,7 @@ def _validar(a):
 
 
 def analizar(edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, semanas,
-             aumento, bloque, guardar):
+             aumento, bloque):
     a = dict(edad=edad, peso=peso, estatura=estatura, ftp=ftp, horas=horas,
              experiencia=experiencia, objetivo=objetivo, semanas=int(semanas),
              nivel=nivel.lower())
@@ -113,12 +114,6 @@ Llegar a **{objetivo:.1f} W/kg** ({d['ftp_objetivo']:.0f} W) en {a['semanas']} s
     texto_alertas += ("\n*Es una estimación de fatiga y sobrecarga a partir del plan. "
                       "No predice lesiones.*")
 
-    if guardar:
-        try:
-            datos.guardar(a, d["probabilidad"])
-        except Exception as e:  # el análisis se muestra aunque falle la base de datos
-            gr.Warning(f"No se pudo guardar el análisis: {e}")
-
     return (
         resumen,
         "### Qué hacer\n\n" + "\n".join(f"- {r}" for r in recs),
@@ -127,23 +122,9 @@ Llegar a **{objetivo:.1f} W/kg** ({d['ftp_objetivo']:.0f} W) en {a['semanas']} s
         graficas.carga(temp, info), graficas.preparacion(temp, info), tabla_temp,
         texto_alertas,
         gr.Tabs(selected="resumen"),
+        {**a, "probabilidad": d["probabilidad"]},  # por si el usuario quiere guardarlo
+        "",
     )
-
-
-def ver_analitica():
-    r = datos.resumen()
-    vacio = pd.DataFrame()
-    if r is None:
-        return "Todavía no hay análisis guardados.", vacio, vacio
-    texto = (f"**Análisis guardados:** {r['total']} · **Peso medio:** {r['peso_medio']:.1f} kg · "
-             f"**FTP medio:** {r['ftp_medio']:.0f} W")
-    objetivos = pd.DataFrame({
-        "Objetivo (W/kg)": r["objetivos"].index, "Análisis": r["objetivos"].values
-    })
-    niveles = pd.DataFrame({
-        "Nivel": r["niveles"].index.str.capitalize(), "Análisis": r["niveles"].values
-    })
-    return texto, objetivos, niveles
 
 
 with gr.Blocks(title="Cycling Performance Forecast Pro") as demo:
@@ -151,6 +132,9 @@ with gr.Blocks(title="Cycling Performance Forecast Pro") as demo:
         "# 🚴 Cycling Performance Forecast Pro\n"
         "Descubre si puedes lograr tu objetivo y qué entrenar cada semana."
     )
+
+    sesion = gr.State(None)           # una sesión por visitante
+    ultimo_analisis = gr.State(None)
 
     with gr.Tabs() as pestanas:
         with gr.Tab("1. Tu perfil", id="perfil"):
@@ -172,15 +156,18 @@ with gr.Blocks(title="Cycling Performance Forecast Pro") as demo:
                                     label="Aumento semanal de carga (%)")
                 bloque = gr.Slider(0, 8, value=3, step=1,
                                    label="Semanas de carga antes de descansar (0 = sin descargas)")
-            guardar = gr.Checkbox(
-                value=False,
-                label="Guardar este análisis para las estadísticas (sin nombre ni correo)",
-            )
             boton = gr.Button("Analizar", variant="primary")
 
         with gr.Tab("2. Resumen", id="resumen"):
             resumen = gr.Markdown("Completa tu perfil y pulsa **Analizar**.")
             recomendaciones = gr.Markdown()
+            gr.Markdown("### Sigue tu progreso\nGuarda este objetivo (necesitas una cuenta).")
+            investigacion = gr.Checkbox(
+                value=False,
+                label="Opcional: permito usar mis datos, sin mi correo, para mejorar las predicciones",
+            )
+            boton_guardar = gr.Button("Guardar mi objetivo")
+            estado_guardar = gr.Markdown()
 
         with gr.Tab("3. Plan semanal", id="plan"):
             texto_plan = gr.Markdown("Completa tu perfil y pulsa **Analizar**.")
@@ -202,8 +189,35 @@ with gr.Blocks(title="Cycling Performance Forecast Pro") as demo:
             with gr.Accordion("Alertas", open=False):
                 texto_alertas = gr.Markdown()
 
-        with gr.Tab("Analítica", id="analitica") as tab_analitica:
-            texto_analitica = gr.Markdown()
+        with gr.Tab("5. Mi progreso", id="progreso") as tab_progreso:
+            mis_objetivos = gr.Dropdown(label="Mi objetivo", choices=[], interactive=True)
+            texto_progreso = gr.Markdown("Inicia sesión en **Mi cuenta** para ver tu progreso.")
+            plot_progreso = gr.Plot(show_label=False)
+            gr.Markdown("### Registrar avance de hoy\nHazlo cada 4 a 6 semanas.")
+            with gr.Row():
+                avance_ftp = gr.Number(label="FTP actual (W)", value=None)
+                avance_peso = gr.Number(label="Peso actual (kg)", value=None)
+                avance_horas = gr.Number(label="Horas por semana que has entrenado (opcional)",
+                                         value=None)
+            boton_avance = gr.Button("Guardar avance", variant="primary")
+
+        with gr.Tab("Mi cuenta", id="cuenta"):
+            estado_cuenta = gr.Markdown("No has iniciado sesión.")
+            correo = gr.Textbox(label="Correo", type="email")
+            clave = gr.Textbox(label="Contraseña (mínimo 8 caracteres)", type="password")
+            with gr.Accordion("Aviso de privacidad", open=False):
+                gr.Markdown(cuenta.PRIVACIDAD)
+            acepta = gr.Checkbox(label="He leído y acepto el aviso de privacidad (para crear cuenta)")
+            with gr.Row():
+                boton_entrar = gr.Button("Entrar", variant="primary")
+                boton_registrar = gr.Button("Crear cuenta")
+                boton_salir = gr.Button("Cerrar sesión")
+            with gr.Accordion("Borrar mi cuenta", open=False):
+                confirmar = gr.Checkbox(label="Entiendo que se borran todos mis datos y no se puede deshacer")
+                boton_borrar = gr.Button("Borrar mi cuenta", variant="stop")
+
+        with gr.Tab("Comunidad", id="comunidad") as tab_comunidad:
+            texto_comunidad = gr.Markdown()
             with gr.Row():
                 tabla_objetivos = gr.Dataframe(label="Objetivos más populares", interactive=False)
                 tabla_niveles = gr.Dataframe(label="Distribución de niveles", interactive=False)
@@ -222,13 +236,42 @@ with gr.Blocks(title="Cycling Performance Forecast Pro") as demo:
     boton.click(
         analizar,
         inputs=[edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, semanas,
-                aumento, bloque, guardar],
+                aumento, bloque],
         outputs=[resumen, recomendaciones, texto_plan, tabla_plan, descarga,
                  diagnostico, plot_pronostico, tabla_esc, nota_peso, plot_objetivos,
-                 plot_carga, plot_preparacion, tabla_temp, texto_alertas, pestanas],
+                 plot_carga, plot_preparacion, tabla_temp, texto_alertas, pestanas,
+                 ultimo_analisis, estado_guardar],
     )
-    tab_analitica.select(
-        ver_analitica, outputs=[texto_analitica, tabla_objetivos, tabla_niveles]
+
+    ver = partial(cuenta.ver_progreso, MODELO)
+    salida_progreso = [texto_progreso, plot_progreso]
+
+    boton_entrar.click(
+        cuenta.entrar, inputs=[correo, clave],
+        outputs=[sesion, estado_cuenta, mis_objetivos, clave],
+    )
+    boton_registrar.click(
+        cuenta.registrar, inputs=[correo, clave, acepta],
+        outputs=[sesion, estado_cuenta, clave],
+    )
+    cierre = [sesion, estado_cuenta, mis_objetivos, texto_progreso, plot_progreso]
+    boton_salir.click(cuenta.salir, outputs=cierre)
+    boton_borrar.click(cuenta.borrar, inputs=[sesion, confirmar], outputs=cierre)
+
+    boton_guardar.click(
+        cuenta.guardar_objetivo, inputs=[sesion, ultimo_analisis, investigacion],
+        outputs=[estado_guardar, mis_objetivos],
+    )
+    tab_progreso.select(ver, inputs=[sesion, mis_objetivos], outputs=salida_progreso)
+    mis_objetivos.change(ver, inputs=[sesion, mis_objetivos], outputs=salida_progreso)
+    boton_avance.click(
+        partial(cuenta.registrar_avance, MODELO),
+        inputs=[sesion, mis_objetivos, avance_ftp, avance_peso, avance_horas],
+        outputs=salida_progreso,
+    )
+    tab_comunidad.select(
+        cuenta.comunidad, inputs=[sesion],
+        outputs=[texto_comunidad, tabla_objetivos, tabla_niveles],
     )
 
 if __name__ == "__main__":

@@ -43,6 +43,20 @@ def pronostico(df, ftp_objetivo):
     return _estilo(fig, "Pronóstico de FTP (Monte Carlo)", "Semana", "FTP (W)")
 
 
+def progreso(df, puntos, ftp_meta):
+    """Pronóstico original con las mediciones reales encima."""
+    fig = pronostico(df, ftp_meta)
+    if puntos:
+        fig.add_scatter(
+            x=[p["semana"] for p in puntos], y=[p["ftp"] for p in puntos],
+            name="Tu FTP real", mode="lines+markers",
+            line=dict(color=NARANJA, width=2), marker=dict(size=9),
+            hovertemplate="%{y:.0f} W",
+        )
+    fig.update_layout(title="Tu progreso frente al pronóstico", hovermode="closest")
+    return fig
+
+
 def carga(df, info):
     fig = go.Figure()
     fig.add_scatter(x=df["semana"], y=df["fitness"], name="Fitness",

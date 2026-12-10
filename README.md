@@ -19,7 +19,9 @@ Responde a cuatro preguntas:
 | **Resumen** | Probabilidad de éxito, mejor acción, cuándo competir, riesgo y recomendaciones |
 | **Plan semanal** | Intervalos en watts, salida larga y rodajes de cada semana, descargable |
 | **Detalle** | Pronóstico de FTP, escenarios, comparador de objetivos, fitness, fatiga y alertas |
-| **Analítica** | Peso y FTP medios, objetivos más populares y distribución de niveles |
+| **Mi progreso** | FTP real frente al pronóstico, ritmo y probabilidad actualizada |
+| **Mi cuenta** | Registro, inicio de sesión, aviso de privacidad y borrado de la cuenta |
+| **Comunidad** | Peso y FTP medios, objetivos más populares y distribución de niveles |
 
 El plan elegido afecta a la probabilidad: uno sin descargas o con subidas
 bruscas la reduce. Los escenarios de pérdida de peso no se proponen a menores de
@@ -47,7 +49,10 @@ edad ni cuando dejarían el índice de masa corporal por debajo de 20.
 | `temporada.py` | Simulador de temporada, picos de forma, alertas y recomendaciones |
 | `plan.py` | Plan semanal de sesiones y exportación a CSV |
 | `graficas.py` | Gráficas interactivas con Plotly |
-| `datos.py` | Analítica de usuarios en SQLite |
+| `cuenta.py` | Pantallas de cuenta, progreso y comunidad |
+| `nube.py` | Conexión con Supabase (autenticación y datos) |
+| `progreso.py` | Comparación de resultados reales con el pronóstico |
+| `calibrar.py` | Mide si las probabilidades aciertan, con resultados reales |
 
 ## Ejecutar en local
 
@@ -70,8 +75,16 @@ El archivo `render.yaml` ya contiene la configuración.
 
 ## Privacidad
 
-Un análisis solo se guarda si el usuario marca la casilla. No se piden nombres ni
-correos, y la pantalla de analítica muestra únicamente cifras agregadas.
+- La app se puede usar sin cuenta; en ese caso no se guarda nada.
+- Con cuenta, cada persona solo puede ver y modificar sus datos (Row Level
+  Security en Supabase) y puede borrarlos todos cuando quiera.
+- Los datos solo se usan para mejorar el modelo si la persona lo autoriza.
+- Las estadísticas de la comunidad son agregadas y requieren al menos 5 personas.
+
+## Validación con datos reales
+
+En el editor SQL de Supabase, ejecuta `select * from analitica.resultados;`,
+descarga el CSV y ejecuta `python calibrar.py resultados.csv`.
 
 ## Limitaciones
 
@@ -79,15 +92,14 @@ correos, y la pantalla de analítica muestra únicamente cifras agregadas.
   el comportamiento de ciclistas reales, y sus métricas solo indican qué tan bien
   recupera esas reglas.
 - Las alertas estiman fatiga y sobrecarga. No predicen lesiones.
-- En el plan gratuito de Render, la base de datos se borra cuando el servicio se
-  reinicia o se queda inactivo.
+- En el plan gratuito, Supabase pausa el proyecto tras una semana sin actividad.
 
 ## Próximos pasos
 
-- Calibrar el modelo con datos reales de entrenamiento.
+- Reentrenar el modelo cuando haya suficientes resultados reales.
 - Importar actividades desde Strava o Garmin.
-- Guardar el historial en una base de datos persistente.
+- Panel para entrenadores con todos sus ciclistas.
 
 ## Tecnologías
 
-Python · NumPy · Pandas · scikit-learn · Plotly · SQLite · Gradio
+Python · NumPy · Pandas · scikit-learn · Plotly · Supabase (PostgreSQL) · Gradio

@@ -1,0 +1,123 @@
+"""Cuentas y datos de los usuarios en Supabase.
+
+La clave "publishable" puede estar en el código: no da acceso a nada por sí sola.
+Cada petición lleva la sesión del usuario y la base de datos solo le deja ver
+sus propias filas (Row Level Security). Nunca pongas aquí la clave "secret".
+"""
+import os
+
+import httpx
+
+URL = os.environ.get("SUPABASE_URL", "https://klrgraxqfbcnlcrxzsqn.supabase.co")
+CLAVE = os.environ.get("SUPABASE_KEY", "sb_publishable_ijvzn8bNOhXxC2ecHWx4lw_JZFEvUbQ")
+
+
+class ErrorNube(Exception):
+    """Error con un mensaje que se puede mostrar al usuario."""
+
+
+MENSAJES = {
+    "invalid_credentials": "Correo o contraseña incorrectos.",
+    "email_not_confirmed": "Primero confirma tu cuenta con el enlace que te llegó por correo.",
+    "user_already_exists": "Ya existe una cuenta con ese correo.",
+    "weak_password": "La contraseña es demasiado débil: usa al menos 8 caracteres.",
+    "over_email_send_rate_limit": "Se enviaron demasiados correos. Espera una hora e inténtalo de nuevo.",
+    "email_address_invalid": "Ese correo no es válido.",
+}
+
+
+def _pedir(metodo, ruta, token=None, **kwargs):
+    cabeceras = {"apikey": CLAVE, **kwargs.pop("headers", {})}
+    if token:
+        cabeceras["Authorization"] = f"Bearer {token}"
+    try:
+        r = httpx.request(metodo, URL + ruta, headers=cabeceras, timeout=20, **kwargs)
+    except httpx.HTTPError:
+        raise ErrorNube("No se pudo conectar con la base de datos. Inténtalo en un momento.")
+    if r.status_code >= 400:
+        try:
+            cuerpo = r.json()
+        except ValueError:
+            cuerpo = {}
+        codigo = cuerpo.get("error_code") or cuerpo.get("code")
+        texto = MENSAJES.get(codigo) or cuerpo.get("msg") or cuerpo.get("message") or r.text
+        error = ErrorNube(texto)
+        error.estado = r.status_code
+        raise error
+    return r.json() if r.content else None
+
+
+def _sesion(respuesta):
+    return {
+        "token": respuesta["access_token"],
+        "refresco": respuesta["refresh_token"],
+        "correo": respuesta["user"]["email"],
+        "id": respuesta["user"]["id"],
+    }
+
+
+def registrar(correo, clave):
+    """Devuelve la sesión, o None si hay que confirmar el correo antes de entrar."""
+    r = _pedir("POST", "/auth/v1/signup", json={"email": correo, "password": clave})
+    return _sesion(r) if r.get("access_token") else None
+
+
+def entrar(correo, clave):
+    r = _pedir("POST", "/auth/v1/token?grant_type=password",
+               json={"email": correo, "password": clave})
+    return _sesion(r)
+
+
+def _con_sesion(sesion, metodo, ruta, **kwargs):
+    """Petición autenticada; renueva la sesión si caducó (duran 1 hora)."""
+    if not sesion:
+        raise ErrorNube("Primero inicia sesión en la pestaña **Mi cuenta**.")
+    try:
+        return _pedir(metodo, ruta, sesion["token"], **kwargs)
+    except ErrorNube as e:
+        if getattr(e, "estado", None) != 401:
+            raise
+    r = _pedir("POST", "/auth/v1/token?grant_type=refresh_token",
+               json={"refresh_token": sesion["refresco"]})
+    sesion.update(_sesion(r))
+    return _pedir(metodo, ruta, sesion["token"], **kwargs)
+
+
+def guardar_perfil(sesion, perfil):
+    _con_sesion(sesion, "POST", "/rest/v1/perfiles",
+                json={**perfil, "user_id": sesion["id"] if sesion else None},
+                headers={"Prefer": "resolution=merge-duplicates"})
+
+
+def leer_perfil(sesion):
+    filas = _con_sesion(sesion, "GET", "/rest/v1/perfiles?select=*")
+    return filas[0] if filas else None
+
+
+def crear_objetivo(sesion, objetivo):
+    _con_sesion(sesion, "POST", "/rest/v1/objetivos", json=objetivo)
+
+
+def leer_objetivos(sesion):
+    return _con_sesion(sesion, "GET", "/rest/v1/objetivos?select=*&order=creado.desc")
+
+
+def guardar_seguimiento(sesion, seguimiento):
+    """Un registro por objetivo y día: si se repite, se actualiza."""
+    _con_sesion(sesion, "POST", "/rest/v1/seguimientos?on_conflict=objetivo_id,fecha",
+                json=seguimiento, headers={"Prefer": "resolution=merge-duplicates"})
+
+
+def leer_seguimientos(sesion, objetivo_id):
+    return _con_sesion(sesion, "GET", "/rest/v1/seguimientos",
+                       params={"select": "*", "objetivo_id": f"eq.{objetivo_id}",
+                               "order": "fecha.asc"})
+
+
+def estadisticas(sesion):
+    return _con_sesion(sesion, "POST", "/rest/v1/rpc/estadisticas", json={})
+
+
+def borrar_cuenta(sesion):
+    """Borra la cuenta y, en cascada, todos sus datos."""
+    _con_sesion(sesion, "POST", "/rest/v1/rpc/borrar_mi_cuenta", json={})
