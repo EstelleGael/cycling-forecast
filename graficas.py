@@ -71,6 +71,21 @@ def gemelo(resultados):
     return fig
 
 
+def extremo(r):
+    """Fitness, fatiga y rendimiento antes, durante y después de un reto."""
+    fig = go.Figure()
+    for clave, nombre, color in (("fatiga", "Fatiga", NARANJA), ("fitness", "Fitness", AZUL),
+                                 ("rendimiento", "Rendimiento real", "#1baf7a")):
+        fig.add_scatter(x=r["dia"], y=r[clave], name=nombre,
+                        line=dict(color=color, width=2), hovertemplate="%{y:.0f}")
+    fig.add_vrect(x0=0.5, x1=r["dias_reto"] + 0.5, fillcolor=ROJO, opacity=0.10, line_width=0,
+                  annotation_text="Reto", annotation_position="top left")
+    _estilo(fig, "Qué le pasa a tu gemelo", "Día (0 = empieza el reto)", "Nivel", 420)
+    fig.update_layout(legend=dict(orientation="h", y=-0.25, yanchor="top", x=0, xanchor="left"),
+                      margin=dict(b=110, t=50))
+    return fig
+
+
 def carga(df, info):
     fig = go.Figure()
     fig.add_scatter(x=df["semana"], y=df["fitness"], name="Fitness",

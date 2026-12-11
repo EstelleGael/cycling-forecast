@@ -241,6 +241,89 @@ def aviso_glucosa(glucosa):
     return ""
 
 
+# ---------- laboratorio extremo ----------
+
+RETOS = {  # nombre: (horas por día, esfuerzo 1-10, días seguidos)
+    "Concentración de 7 días (5 h diarias)": (5.0, 6, 7),
+    "Gran Vuelta: 21 etapas": (4.5, 7, 21),
+    "Everesting (un día de 12 horas)": (12.0, 7, 1),
+    "30 días sin descansar": (2.5, 7, 30),
+    "Semana de 40 horas": (5.7, 6, 7),
+    "Dos semanas a tope": (3.0, 9, 14),
+}
+SOBRECARGA = 1.3      # fatiga 30 % por encima del fitness
+DIAS_DESPUES = 42     # recuperación que se simula tras el reto
+
+
+def laboratorio(modelo_gemelo, horas_semana, horas_dia, esfuerzo, dias):
+    """Somete al gemelo a un reto y simula las 6 semanas siguientes.
+
+    El modelo de fitness y fatiga por sí solo diría que entrenar más siempre
+    mejora. Por eso se añaden dos reglas ilustrativas: el cuerpo solo aprovecha
+    la carga hasta cierto límite, y cada día en sobrecarga acumula un "estrés"
+    que, pasado un umbral, resta rendimiento y tarda semanas en irse.
+    """
+    habitual = horas_semana * 55 / 7
+    carga_reto = carga_de_actividad(horas_dia * 60, esfuerzo)
+    previos = 14  # días normales antes del reto, para ver el contraste
+    suaves = 7 if carga_reto > habitual * 1.2 else 0  # semana suave solo tras un reto duro
+    cargas = ([habitual] * previos + [carga_reto] * dias
+              + [habitual * 0.4] * suaves + [habitual] * (DIAS_DESPUES - suaves))
+
+    # Para ganar fitness, lo que pase de ~1,8 veces lo habitual casi no cuenta
+    margen = habitual * 0.8
+    aprovechada = [habitual + margen * np.tanh((c - habitual) / margen) if c > habitual else c
+                   for c in cargas]
+    tau_f, tau_a = modelo_gemelo["tau_fitness"], modelo_gemelo["tau_fatiga"]
+    fitness = _series(aprovechada, tau_f, tau_a, habitual)[0]
+    fatiga = _series(cargas, tau_f, tau_a, habitual)[1]
+    ratio = fatiga / np.maximum(fitness, 1)
+    lentitud = tau_a / 7  # quien recupera lento sufre más
+
+    estres, dano, rendimiento, historia_estres = 0.0, 0.0, [], []
+    for f, r in zip(fitness, ratio):
+        if r > SOBRECARGA:
+            estres += (r - SOBRECARGA) * lentitud
+        else:
+            estres *= 1 - 0.12 / lentitud
+        # Un estrés muy alto deja una huella que se borra despacio
+        dano = max(dano * (1 - 0.02 / lentitud), min(0.25, max(0.0, estres - 6) * 0.01))
+        perdida = min(0.4, max(0.0, estres - 1.5) * 0.02 + dano)
+        historia_estres.append(estres)
+        rendimiento.append(f * (1 - perdida))
+    rendimiento = np.array(rendimiento)
+    # Comparación: qué habría pasado sin hacer el reto (entrenando normal)
+    relativo = (rendimiento / habitual - 1) * 100
+
+    fin = previos + dias
+    recuperado = next(
+        (i - fin + 1 for i in range(fin, len(cargas))
+         if ratio[i] <= 1.05 and historia_estres[i] <= 1.5),
+        None,
+    )
+    rojos = int((ratio[previos:] > SOBRECARGA).sum())
+    pico_estres = max(historia_estres)
+    if pico_estres > 6:
+        veredicto = ("rojo", "Tu gemelo se rompió")
+    elif pico_estres > 1.5:
+        veredicto = ("amarillo", "Tu gemelo aguantó, pero pagó un precio")
+    else:
+        veredicto = ("verde", "Tu gemelo lo asimiló bien")
+
+    return {
+        "veredicto": veredicto,
+        "carga_diaria": carga_reto,
+        "veces_normal": carga_reto / habitual,
+        "dias_rojos": rojos,
+        "recuperacion": recuperado,
+        "caida_maxima": min(0.0, float(relativo[previos:].min())),
+        "cambio_final": float(relativo[-1]),
+        "dia": [i - previos + 1 for i in range(len(cargas))],
+        "fitness": fitness, "fatiga": fatiga, "rendimiento": rendimiento,
+        "dias_reto": dias,
+    }
+
+
 def simular(modelo_gemelo, actividades, horas_semana, sesion_hoy, dias=14, hoy=None):
     """Compara tres decisiones para hoy y proyecta los próximos días."""
     fechas, cargas, habitual = historial(actividades, horas_semana, hoy)

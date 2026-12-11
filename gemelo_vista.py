@@ -41,6 +41,62 @@ def _validar(chequeo):
             raise gr.Error(f"{nombre} debe estar entre {minimo} y {maximo}.")
 
 
+def cargar_reto(nombre):
+    return gemelo.RETOS[nombre]
+
+
+def _modelo_de(tipo):
+    v = gemelo.versiones().loc[tipo]
+    return {"tau_fatiga": float(v["tau_fatiga"]), "tau_fitness": float(v["tau_fitness"])}
+
+
+def extremo(sesion, tipo, horas, horas_dia, esfuerzo, dias):
+    """Pone al gemelo a hacer un reto extremo y compara los cuatro tipos."""
+    if not horas or not 1 <= horas <= 30:
+        raise gr.Error("Revisa tus horas por semana en la pestaña Perfil.")
+    modelo_gemelo = _modelo_de(tipo)
+    personal = False
+    if sesion:  # si el gemelo ya aprendió de la persona, se usa el suyo
+        try:
+            aprendido = gemelo.aprender(tipo, nube.leer_chequeos(sesion),
+                                        nube.leer_actividades(sesion), horas)
+            if aprendido["aprendio"]:
+                modelo_gemelo, personal = aprendido, True
+        except nube.ErrorNube:
+            pass  # sin datos guardados se usa el gemelo genérico
+
+    r = gemelo.laboratorio(modelo_gemelo, horas, horas_dia, esfuerzo, int(dias))
+    color, titulo = r["veredicto"]
+    recuperacion = ("más de 6 semanas" if r["recuperacion"] is None
+                    else f"{r['recuperacion']} días")
+    texto = f"""## {COLORES[color][1]} {titulo}
+{'Con **tu** gemelo, que ya aprendió de ti.' if personal else f'Con el gemelo **{tipo}**.'}
+
+| Qué pasó | Resultado |
+|---|---|
+| Carga de cada día | {r['veces_normal']:.1f} veces lo que entrenas normalmente |
+| Días en sobrecarga | {r['dias_rojos']} |
+| Peor caída de rendimiento | {r['caida_maxima']:.0f} % |
+| Tiempo para recuperarse | {recuperacion} |
+| 6 semanas después, comparado con no haberlo hecho | {r['cambio_final']:+.0f} % de rendimiento |
+"""
+    if color == "rojo":
+        texto += ("\n**No intentes esto.** Un bloque así necesita años de preparación y "
+                  "supervisión de un profesional.")
+
+    filas = []
+    for nombre in gemelo.TIPOS:
+        x = gemelo.laboratorio(_modelo_de(nombre), horas, horas_dia, esfuerzo, int(dias))
+        filas.append([
+            nombre, f"{COLORES[x['veredicto'][0]][1]} {x['veredicto'][1].replace('Tu gemelo ', '').capitalize()}",
+            "Más de 6 semanas" if x["recuperacion"] is None else f"{x['recuperacion']} días",
+            f"{x['caida_maxima']:.0f} %",
+        ])
+    comparacion = pd.DataFrame(filas, columns=["Tipo de gemelo", "Resultado",
+                                               "Recuperación", "Peor caída"])
+    return texto, graficas.extremo(r), comparacion
+
+
 def consultar(sesion, tipo, horas, hrv, pulso, sueno, sensacion, glucosa, sesion_hoy, guardar):
     """Chequeo del día + simulación de lo que pasa según lo que entrene hoy."""
     if not horas or not 1 <= horas <= 30:

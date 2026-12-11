@@ -413,6 +413,22 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
             gr.Markdown("*Estimación orientativa. No diagnostica sobreentrenamiento ni sustituye "
                         "a un médico.*")
 
+            with gr.Accordion("🔥 Laboratorio extremo: rompe a tu gemelo", open=False):
+                gr.Markdown("Ponlo a hacer locuras y mira qué le pasa. "
+                            "**Es una simulación: no lo intentes tú.**")
+                reto = gr.Dropdown(list(gemelo.RETOS), value="Gran Vuelta: 21 etapas",
+                                   label="Elige un reto")
+                gr.Markdown("O inventa el tuyo:")
+                with gr.Row():
+                    reto_horas = gr.Slider(0.5, 16, value=4.5, step=0.5, label="Horas por día")
+                    reto_esfuerzo = gr.Slider(1, 10, value=7, step=1, label="Intensidad (1-10)")
+                    reto_dias = gr.Slider(1, 60, value=21, step=1, label="Días seguidos")
+                boton_extremo = gr.Button("Poner a prueba a mi gemelo", variant="stop")
+                texto_extremo = gr.Markdown()
+                plot_extremo = gr.Plot(show_label=False)
+                tabla_extremo = gr.Dataframe(label="¿Cómo le iría a cada tipo?",
+                                             interactive=False, wrap=True)
+
     with gr.Accordion("Cómo funciona", open=False):
         gr.Markdown(
             "Se simulan 10.000 ciclistas (Monte Carlo) y se entrena una regresión "
@@ -502,6 +518,14 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
         inputs=[sesion, tipo_gemelo, horas, chq_hrv, chq_pulso, chq_sueno, chq_sensacion,
                 chq_glucosa, chq_sesion, chq_guardar],
         outputs=[texto_gemelo, tabla_gemelo, plot_gemelo, texto_aprendizaje],
+    )
+
+    reto.input(gemelo_vista.cargar_reto, inputs=[reto],
+               outputs=[reto_horas, reto_esfuerzo, reto_dias])
+    boton_extremo.click(
+        gemelo_vista.extremo,
+        inputs=[sesion, tipo_gemelo, horas, reto_horas, reto_esfuerzo, reto_dias],
+        outputs=[texto_extremo, plot_extremo, tabla_extremo],
     )
 
     ver_comunidad.expand(

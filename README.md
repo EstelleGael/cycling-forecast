@@ -37,6 +37,9 @@ Responde a cuatro preguntas:
 - Con al menos 14 chequeos y entrenamientos registrados, el gemelo ajusta los días
   de recuperación a los datos de esa persona. Solo lo hace si la relación es clara.
 - La glucosa es opcional y solo genera un aviso cuando está fuera de rango.
+- **Laboratorio extremo:** somete al gemelo a retos como una Gran Vuelta o una
+  semana de 40 horas y muestra cuándo se sobrecarga y cuánto tarda en recuperarse.
+  El límite de adaptación y la pérdida por sobrecarga son reglas ilustrativas.
 
 No diagnostica sobreentrenamiento ni sustituye a un médico. Requiere ejecutar
 `gemelo.sql` en Supabase.
