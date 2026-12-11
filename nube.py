@@ -205,6 +205,16 @@ def leer_chequeos(sesion):
     return filas[::-1]
 
 
+def datos_gemelo_atleta(sesion, atleta_id):
+    """Entrenamientos y pruebas de FTP de un atleta que autorizó al entrenador."""
+    return _con_sesion(sesion, "POST", "/rest/v1/rpc/datos_gemelo_atleta",
+                       json={"atleta": atleta_id})
+
+
+def mis_accesos(sesion):
+    return _con_sesion(sesion, "POST", "/rest/v1/rpc/mis_accesos", json={})
+
+
 def guardar_simulacion(sesion, simulacion):
     _con_sesion(sesion, "POST", "/rest/v1/simulaciones", json=simulacion)
 

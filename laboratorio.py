@@ -1,4 +1,4 @@
-"""Cycling Digital Twin Lab: laboratorio de escenarios del gemelo (pantalla y guardado)."""
+﻿"""Cycling Digital Twin Lab: laboratorio de escenarios del gemelo (pantalla y guardado)."""
 from datetime import date, datetime
 
 import gradio as gr
@@ -153,6 +153,56 @@ def simular(sesion, tipo, horas, ftp, peso, semanas, fecha_carrera, tabla):
             graficas.laboratorio_forma(resultados, dia), comparacion, fiab, por_que, guardable)
 
 
+# ---------- vista del entrenador ----------
+
+def ver_atleta(sesion, atleta_id, semanas):
+    """Gemelo de un atleta que autorizó al entrenador. Sin datos de salud (chequeos)."""
+    vacio = ("", None, pd.DataFrame())
+    if not sesion or not atleta_id:
+        return ("Elige un atleta del panel.", *vacio[1:])
+    try:
+        d = nube.datos_gemelo_atleta(sesion, atleta_id)
+    except nube.ErrorNube as e:
+        raise gr.Error(str(e).replace("**", ""))
+    pruebas = [(date.fromisoformat(p["fecha"]), p["ftp"]) for p in d["pruebas"]]
+    if not pruebas:
+        return ("Este atleta aún no tiene ninguna prueba de FTP registrada en Progreso; "
+                "sin ella no se puede simular.", *vacio[1:])
+    ftp = float(max(pruebas)[1])  # la prueba más reciente
+    horas = float(d["horas"] or 8)
+    estado = motor.estado_inicial(d["actividades"], horas)
+    ajuste = motor.ajustar(pruebas, estado)
+    validacion = motor.validar(pruebas, estado)
+    conf = motor.confiabilidad(estado, ajuste, validacion)
+    definiciones = [(n, h, i, x) for n, h, i, x in
+                    _leer_tabla(plantilla(horas))]
+    resultados = motor.comparar(definiciones, int(semanas), estado, ajuste, ftp)
+    filas = [[r["nombre"], f"{r['ftp_final'][1]:.0f} W ({r['ftp_final'][0]:.0f}–{r['ftp_final'][2]:.0f})",
+              f"{r['tsb_ultima_semana']:+.0f}", f"{r['pico_fatiga']:.2f}"] for r in resultados]
+    tabla = pd.DataFrame(filas, columns=["Plan", f"FTP en {int(semanas)} sem. (rango 80 %)",
+                                         "Frescura última semana", "Fatiga máx./fitness"])
+    texto = (f"**Gemelo del atleta** · FTP más reciente {ftp:.0f} W · fitness {estado['ctl']:.0f}, "
+             f"fatiga {estado['atl']:.0f} · {estado['actividades']} actividades · "
+             f"{ajuste['pruebas']} pruebas de FTP · validación: {ESTADOS[validacion['estado']]}.\n\n"
+             "No incluye sus datos de salud (chequeos), que son solo del atleta. "
+             "**El atleta puede ver que consultaste sus datos.** Son hipótesis del modelo.\n\n"
+             + "".join(f"- {a}\n" for a in conf["avisos"]))
+    return texto, graficas.laboratorio_ftp(resultados, ftp), tabla
+
+
+def mis_accesos(sesion):
+    """Para el atleta: quién consultó su gemelo."""
+    if not sesion:
+        return "Inicia sesión para ver quién consultó tus datos."
+    try:
+        filas = nube.mis_accesos(sesion)
+    except nube.ErrorNube:
+        return "No se pudo leer el registro (¿ya ejecutaste gemelo_entrenador.sql?)."
+    if not filas:
+        return "Ningún entrenador ha consultado tus datos."
+    return "\n".join(f"- {f['fecha'][:16].replace('T', ' ')} · {f['apodo']}" for f in filas)
+
+
 # ---------- historial de simulaciones ----------
 
 def _etiqueta(s):
@@ -206,3 +256,4 @@ def borrar(sesion, simulacion_id):
     except nube.ErrorNube as e:
         raise gr.Error(str(e).replace("**", ""))
     return listar(sesion)
+

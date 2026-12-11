@@ -1,4 +1,4 @@
-"""Cycling Performance Forecast · Titanes Sport Clinic: interfaz Gradio."""
+﻿"""Cycling Performance Forecast · Titanes Sport Clinic: interfaz Gradio."""
 import os
 from datetime import date
 from functools import partial
@@ -430,6 +430,8 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
                 )
                 boton_preferencias = gr.Button("Guardar preferencias")
                 estado_preferencias = gr.Markdown()
+                boton_accesos = gr.Button("Ver quién consultó mis datos")
+                texto_accesos = gr.Markdown()
 
             with gr.Accordion("📋 Panel del equipo (entrenadores)", open=False) as ver_entrenador:
                 texto_panel = gr.Markdown()
@@ -451,6 +453,16 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
                 texto_asignar = gr.Markdown()
                 tabla_asignadas = gr.Dataframe(label="Próximas sesiones de este atleta",
                                                interactive=False, wrap=True)
+                gr.HTML(estilo.seccion("Gemelo del atleta seleccionado"))
+                gr.Markdown("Simula cómo respondería con los 4 planes de ejemplo. Usa solo sus "
+                            "entrenamientos y pruebas de FTP (nunca sus chequeos de salud) y "
+                            "**queda registrado: el atleta ve que lo consultaste**.")
+                with gr.Row():
+                    ent_semanas = gr.Slider(4, 16, value=8, step=1, label="Semanas a simular")
+                    boton_ent_gemelo = gr.Button("Ver gemelo del atleta", variant="primary")
+                ent_texto = gr.Markdown()
+                ent_plot = gr.Plot(show_label=False)
+                ent_tabla = gr.Dataframe(interactive=False, wrap=True)
 
         with gr.Tab("Gemelo", id="gemelo") as tab_gemelo:
             gr.Markdown(
@@ -694,6 +706,9 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
         outputs=[texto_extremo, plot_extremo, tabla_extremo],
     )
 
+    boton_ent_gemelo.click(laboratorio.ver_atleta, inputs=[sesion, atleta, ent_semanas],
+                           outputs=[ent_texto, ent_plot, ent_tabla])
+    boton_accesos.click(laboratorio.mis_accesos, inputs=[sesion], outputs=[texto_accesos])
     # Digital Twin Lab
     tab_gemelo.select(laboratorio.listar, inputs=[sesion], outputs=[lab_guardadas])
     boton_lab.click(
@@ -723,5 +738,6 @@ if __name__ == "__main__":
         demo.launch(server_name="0.0.0.0", server_port=int(puerto), **APARIENCIA)
     else:
         demo.launch(**APARIENCIA)
+
 
 
