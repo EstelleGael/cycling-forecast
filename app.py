@@ -14,6 +14,7 @@ import explicaciones
 import exportar
 import gemelo
 import gemelo_vista
+import laboratorio
 import graficas
 import importar
 import modelo as m
@@ -514,6 +515,43 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
                 tabla_extremo = gr.Dataframe(label="¿Cómo le iría a cada tipo?",
                                              interactive=False, wrap=True)
 
+            with gr.Accordion("🧪 Digital Twin Lab: compara planes de entrenamiento", open=False):
+                gr.Markdown(
+                    "Crea hasta cuatro planes hipotéticos y mira cómo respondería tu gemelo. "
+                    "**Todos parten de tu mismo estado de hoy** y **no cambian tu plan real**. "
+                    "El FTP se estima con un modelo de un solo parámetro (tu respuesta al "
+                    "entrenamiento) que aprende de las pruebas de FTP que registras en "
+                    "**Progreso**. La intensidad se mide con IF (0,65 = suave, 0,75 = moderada, "
+                    "0,85 = dura).")
+                lab_tabla = gr.Dataframe(
+                    laboratorio.plantilla(8), headers=laboratorio.COLUMNAS,
+                    datatype=["str", "number", "number", "number"], interactive=True,
+                    row_count=(4, "fixed"), col_count=(4, "fixed"), label="Tus planes (editables)")
+                with gr.Row():
+                    lab_semanas = gr.Slider(4, 16, value=8, step=1, label="Semanas a simular")
+                    boton_lab = gr.Button("Simular y comparar", variant="primary")
+                lab_texto = gr.Markdown()
+                lab_plot_ftp = gr.Plot(show_label=False)
+                lab_comparacion = gr.Dataframe(interactive=False, wrap=True,
+                                               label="Comparación (mismo punto de partida)")
+                lab_plot_forma = gr.Plot(show_label=False)
+                lab_fiabilidad = gr.Markdown()
+                with gr.Accordion("¿Por qué el gemelo predice esto?", open=False):
+                    lab_por_que = gr.Markdown()
+                lab_resultado = gr.State(None)
+                gr.Markdown("### Historial de simulaciones")
+                with gr.Row():
+                    lab_nombre = gr.Textbox(label="Nombre para guardar", scale=2)
+                    boton_lab_guardar = gr.Button("Guardar esta simulación")
+                with gr.Row():
+                    lab_guardadas = gr.Dropdown([], label="Simulaciones guardadas", scale=2)
+                    boton_lab_abrir = gr.Button("Abrir / duplicar")
+                    boton_lab_borrar = gr.Button("Borrar", variant="stop")
+                gr.Markdown(
+                    "*Estimación orientativa basada en un modelo con supuestos propios "
+                    "(carga → fitness → FTP). No es un diagnóstico ni sustituye a un entrenador "
+                    "o profesional de la salud. Las simulaciones guardadas solo las ves tú.*")
+
     with gr.Accordion("Cómo funciona", open=False):
         gr.Markdown(
             "Se simulan 10.000 ciclistas (Monte Carlo) y se entrena una regresión "
@@ -655,6 +693,21 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
         inputs=[sesion, tipo_gemelo, horas, reto_horas, reto_esfuerzo, reto_dias],
         outputs=[texto_extremo, plot_extremo, tabla_extremo],
     )
+
+    # Digital Twin Lab
+    tab_gemelo.select(laboratorio.listar, inputs=[sesion], outputs=[lab_guardadas])
+    boton_lab.click(
+        laboratorio.simular,
+        inputs=[sesion, tipo_gemelo, horas, ftp, peso, lab_semanas, fecha_carrera, lab_tabla],
+        outputs=[lab_texto, lab_plot_ftp, lab_plot_forma, lab_comparacion, lab_fiabilidad,
+                 lab_por_que, lab_resultado],
+    )
+    boton_lab_guardar.click(laboratorio.guardar, inputs=[sesion, lab_nombre, lab_resultado],
+                            outputs=[lab_guardadas])
+    boton_lab_abrir.click(laboratorio.abrir, inputs=[sesion, lab_guardadas],
+                          outputs=[lab_tabla, lab_semanas, lab_nombre])
+    boton_lab_borrar.click(laboratorio.borrar, inputs=[sesion, lab_guardadas],
+                           outputs=[lab_guardadas])
 
     ver_comunidad.expand(
         cuenta.comunidad, inputs=[sesion],

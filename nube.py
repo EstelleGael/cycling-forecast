@@ -205,6 +205,18 @@ def leer_chequeos(sesion):
     return filas[::-1]
 
 
+def guardar_simulacion(sesion, simulacion):
+    _con_sesion(sesion, "POST", "/rest/v1/simulaciones", json=simulacion)
+
+
+def leer_simulaciones(sesion):
+    return _con_sesion(sesion, "GET", "/rest/v1/simulaciones?select=*&order=creado.desc&limit=50")
+
+
+def borrar_simulacion(sesion, simulacion_id):
+    _con_sesion(sesion, "DELETE", "/rest/v1/simulaciones", params={"id": f"eq.{simulacion_id}"})
+
+
 def mis_atletas(sesion):
     return _con_sesion(sesion, "POST", "/rest/v1/rpc/mis_atletas", json={})
 

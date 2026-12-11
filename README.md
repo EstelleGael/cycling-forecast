@@ -121,6 +121,8 @@ ningún equipo profesional ni está avalado por ellos.
 | `perfil.py` | Detección del perfil de ciclista |
 | `explicaciones.py` | Explicación de cada gráfica y análisis de competencias intermedias |
 | `recordar.py` | Mantiene la sesión iniciada y guarda el perfil |
+| `motor.py`, `laboratorio.py` | Digital Twin Lab: modelo de FTP, validación y comparador de planes (ver `DOCUMENTACION_GEMELO.md`) |
+| `pruebas_motor.py` | Pruebas del motor: `python pruebas_motor.py` |
 | `importar.py` | Lectura de archivos de Strava y Garmin |
 | `exportar.py` | Archivos para Zwift y Garmin |
 | `equipo.py` | Panel del equipo, sesiones asignadas y WhatsApp |

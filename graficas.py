@@ -86,6 +86,49 @@ def extremo(r):
     return fig
 
 
+COLORES_LAB = (AZUL, NARANJA, "#1baf7a", GRIS)
+
+
+def _tenue(color, alfa=0.12):
+    r, g, b = (int(color[i:i + 2], 16) for i in (1, 3, 5))
+    return f"rgba({r},{g},{b},{alfa})"
+
+
+def laboratorio_ftp(resultados, ftp0):
+    """FTP estimado por semana de cada plan, con su rango del 80 %."""
+    fig = go.Figure()
+    for r, color in zip(resultados, COLORES_LAB):
+        sem = [0, *r["semana"]]
+        fig.add_scatter(x=sem, y=[ftp0, *r["p90"]], line=dict(width=0), showlegend=False,
+                        hoverinfo="skip", legendgroup=r["nombre"])
+        fig.add_scatter(x=sem, y=[ftp0, *r["p10"]], line=dict(width=0), fill="tonexty",
+                        fillcolor=_tenue(color), showlegend=False, hoverinfo="skip",
+                        legendgroup=r["nombre"])
+        fig.add_scatter(x=sem, y=[ftp0, *r["p50"]], name=r["nombre"], legendgroup=r["nombre"],
+                        line=dict(color=color, width=2), hovertemplate="%{y:.0f} W")
+    _estilo(fig, "FTP estimado (línea) y rango del 80 % (zona)", "Semana", "FTP (W)", 420)
+    fig.update_layout(legend=dict(orientation="h", y=-0.2, yanchor="top", x=0, xanchor="left"),
+                      margin=dict(b=100, t=50))
+    return fig
+
+
+def laboratorio_forma(resultados, dia_carrera=None):
+    """Frescura (fitness − fatiga) diaria de cada plan."""
+    fig = go.Figure()
+    for r, color in zip(resultados, COLORES_LAB):
+        fig.add_scatter(x=list(range(1, len(r["tsb"]) + 1)), y=r["tsb"], name=r["nombre"],
+                        line=dict(color=color, width=2), hovertemplate="%{y:.0f}")
+    fig.add_hline(y=0, line=dict(color=GRIS, dash="dash"))
+    if dia_carrera is not None:
+        fig.add_vline(x=dia_carrera + 1, line=dict(color=ROJO, dash="dot"),
+                      annotation_text="Competencia")
+    _estilo(fig, "Frescura diaria (arriba = descansado, abajo = cansado)", "Día desde hoy",
+            "Frescura", 380)
+    fig.update_layout(legend=dict(orientation="h", y=-0.25, yanchor="top", x=0, xanchor="left"),
+                      margin=dict(b=100, t=50))
+    return fig
+
+
 def carga(df, info):
     fig = go.Figure()
     fig.add_scatter(x=df["semana"], y=df["fitness"], name="Fitness",
