@@ -120,6 +120,7 @@ ningún equipo profesional ni está avalado por ellos.
 | `club.py` | Rachas, medallas, competencias, clasificación y panel del entrenador |
 | `perfil.py` | Detección del perfil de ciclista |
 | `explicaciones.py` | Explicación de cada gráfica y análisis de competencias intermedias |
+| `recordar.py` | Mantiene la sesión iniciada y guarda el perfil |
 | `importar.py` | Lectura de archivos de Strava y Garmin |
 | `exportar.py` | Archivos para Zwift y Garmin |
 | `equipo.py` | Panel del equipo, sesiones asignadas y WhatsApp |

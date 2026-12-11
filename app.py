@@ -19,6 +19,7 @@ import importar
 import modelo as m
 import perfil
 import plan
+import recordar
 import temporada as t
 from modelo import pct
 
@@ -219,6 +220,9 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
 
     sesion = gr.State(None)           # una sesión por visitante
     ultimo_analisis = gr.State(None)
+    # se queda en el navegador para no pedir la contraseña cada vez
+    sesion_navegador = gr.BrowserState(None, storage_key="titanes_sesion",
+                                       secret=recordar.SECRETO)
 
     with gr.Tabs() as pestanas:
         with gr.Tab("Perfil", id="perfil"):
@@ -528,7 +532,12 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
         )
     gr.HTML(estilo.pie())
 
-    boton.click(
+    # Mismo orden que recordar.CAMPOS
+    campos_perfil = [edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, semanas,
+                     fecha_carrera, fecha_intermedia, tipo, dias, optimizar, aumento, bloque,
+                     p5s, p1m, p5m, sexo, perfil_elegido]
+
+    analisis_listo = boton.click(
         analizar,
         inputs=[edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, semanas,
                 aumento, bloque, dias, tipo, optimizar,
@@ -543,17 +552,34 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
     ver = partial(cuenta.ver_progreso, MODELO)
     salida_progreso = [texto_progreso, plot_progreso]
 
+    # El perfil se guarda solo cada vez que se analiza con la sesión iniciada
+    analisis_listo.success(recordar.guardar_perfil, inputs=[sesion, *campos_perfil])
+
     boton_entrar.click(
         cuenta.entrar, inputs=[correo, clave],
         outputs=[sesion, estado_cuenta, mis_objetivos, clave],
-    )
+    ).success(
+        recordar.recordar_sesion, inputs=[sesion], outputs=[sesion_navegador]
+    ).then(recordar.cargar_perfil, inputs=[sesion], outputs=campos_perfil)
     boton_registrar.click(
         cuenta.registrar, inputs=[correo, clave, acepta],
         outputs=[sesion, estado_cuenta, clave],
-    )
+    ).success(
+        recordar.recordar_sesion, inputs=[sesion], outputs=[sesion_navegador]
+    ).then(recordar.guardar_perfil, inputs=[sesion, *campos_perfil])
     cierre = [sesion, estado_cuenta, mis_objetivos, texto_progreso, plot_progreso]
-    boton_salir.click(cuenta.salir, outputs=cierre)
-    boton_borrar.click(cuenta.borrar, inputs=[sesion, confirmar], outputs=cierre)
+    boton_salir.click(cuenta.salir, inputs=[sesion], outputs=cierre).success(
+        lambda: "", outputs=[sesion_navegador])
+    boton_borrar.click(cuenta.borrar, inputs=[sesion, confirmar], outputs=cierre).success(
+        lambda: "", outputs=[sesion_navegador])
+
+    # Al abrir la app, recupera la sesión y el perfil guardados
+    demo.load(
+        recordar.restaurar, inputs=[sesion_navegador],
+        outputs=[sesion, estado_cuenta, mis_objetivos, sesion_navegador],
+    ).then(recordar.cargar_perfil, inputs=[sesion], outputs=campos_perfil)
+    gr.Timer(60).tick(recordar.sincronizar, inputs=[sesion, sesion_navegador],
+                      outputs=[sesion_navegador], show_progress="hidden")
 
     boton_guardar.click(
         cuenta.guardar_objetivo, inputs=[sesion, ultimo_analisis, investigacion],

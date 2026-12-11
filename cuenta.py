@@ -10,7 +10,9 @@ import progreso
 
 CONTACTO = "quien administra esta aplicación"
 
-PRIVACIDAD = f"""**Qué guardamos:** tu correo, edad, estatura, nivel, experiencia, y el FTP, peso y horas que registres.
+PRIVACIDAD = f"""**Qué guardamos:** tu correo y los datos de tu perfil (edad, estatura, peso, FTP, horas, nivel, experiencia, potencias y metas), que se guardan al analizar con la sesión iniciada para no tener que escribirlos otra vez. También los avances que registres.
+
+**En este navegador:** guardamos un código para que no tengas que escribir tu contraseña cada vez. Si usas una computadora compartida, pulsa *Cerrar sesión* al terminar.
 
 **Para qué:** para mostrarte tu progreso. Solo si marcas la segunda casilla, usamos tus datos sin tu correo para comprobar y mejorar las predicciones.
 
@@ -75,7 +77,8 @@ def registrar(correo, clave, acepta):
     return sesion, mensaje, ""
 
 
-def salir():
+def salir(sesion):
+    nube.cerrar_sesion(sesion)
     return None, "Sesión cerrada.", gr.Dropdown(choices=[], value=None), "", None
 
 

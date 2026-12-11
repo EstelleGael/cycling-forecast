@@ -75,12 +75,38 @@ def _con_sesion(sesion, metodo, ruta, **kwargs):
     try:
         return _pedir(metodo, ruta, sesion["token"], **kwargs)
     except ErrorNube as e:
-        if getattr(e, "estado", None) != 401:
+        estado = getattr(e, "estado", None)
+        # el servicio de cuentas responde 403 (no 401) cuando la sesión caducó
+        if estado != 401 and not (estado == 403 and ruta.startswith("/auth/")):
             raise
-    r = _pedir("POST", "/auth/v1/token?grant_type=refresh_token",
-               json={"refresh_token": sesion["refresco"]})
-    sesion.update(_sesion(r))
+    sesion.update(reanudar(sesion["refresco"]))
     return _pedir(metodo, ruta, sesion["token"], **kwargs)
+
+
+def reanudar(refresco):
+    """Abre de nuevo una sesión con el código que quedó guardado en el navegador."""
+    return _sesion(_pedir("POST", "/auth/v1/token?grant_type=refresh_token",
+                          json={"refresh_token": refresco}))
+
+
+def cerrar_sesion(sesion):
+    """Anula la sesión en el servidor. Si falla, igualmente se olvida en la app."""
+    if not sesion:
+        return
+    try:
+        _pedir("POST", "/auth/v1/logout?scope=local", sesion["token"])
+    except ErrorNube:
+        pass
+
+
+def guardar_formulario(sesion, datos):
+    """Guarda los datos del perfil junto a la cuenta del usuario."""
+    _con_sesion(sesion, "PUT", "/auth/v1/user", json={"data": {"formulario": datos}})
+
+
+def leer_formulario(sesion):
+    usuario = _con_sesion(sesion, "GET", "/auth/v1/user")
+    return (usuario.get("user_metadata") or {}).get("formulario")
 
 
 def guardar_perfil(sesion, perfil):
