@@ -10,6 +10,7 @@ import club
 import cuenta
 import equipo
 import estilo
+import explicaciones
 import exportar
 import gemelo
 import gemelo_vista
@@ -75,7 +76,7 @@ def semanas_hasta(fecha_carrera, hoy=None):
 def analizar(edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, semanas,
              aumento, bloque, dias, tipo, optimizar,
              p5s=None, p1m=None, p5m=None, sexo="Hombre", perfil_elegido=perfil.AUTOMATICO,
-             fecha_carrera=""):
+             fecha_carrera="", fecha_intermedia=""):
     if (fecha_carrera or "").strip():
         semanas = semanas_hasta(fecha_carrera)  # la competencia manda sobre el plazo
     a = dict(edad=edad, peso=peso, estatura=estatura, ftp=ftp, horas=horas,
@@ -156,7 +157,19 @@ def analizar(edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, sem
 | Watts necesarios | {d['watts_faltantes']:.0f} W |
 | Mejora requerida | {d['mejora_pct']:.1f} % |
 """
-    pronostico = graficas.pronostico(m.pronostico_ftp(a), d["ftp_objetivo"])
+    curva_ftp = m.pronostico_ftp(a)
+    pronostico = graficas.pronostico(curva_ftp, d["ftp_objetivo"])
+    fig_carga, fig_preparacion = graficas.carga(temp, info), graficas.preparacion(temp, info)
+    texto_competencia = ""
+    if (fecha_intermedia or "").strip():
+        try:
+            semana_carrera = explicaciones.semana_de_la_fecha(fecha_intermedia, len(temp))
+        except ValueError as e:
+            raise gr.Error(str(e))
+        texto_competencia = explicaciones.competencia(temp, semana_carrera, curva_ftp, peso)
+        for figura in (fig_carga, fig_preparacion):
+            figura.add_vline(x=semana_carrera, line=dict(color="#14213d", width=2, dash="dot"),
+                             annotation_text="🏁 Carrera", annotation_position="bottom right")
     tabla_esc = pd.DataFrame({
         "Escenario": esc["escenario"],
         "Probabilidad": esc["probabilidad"].map(pct),
@@ -166,7 +179,8 @@ def analizar(edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, sem
     if len(esc) < len(m.ESCENARIOS):
         nota_peso += (" Se ocultan los que no son recomendables por tu edad o porque "
                       f"dejarían tu índice de masa corporal por debajo de {m.IMC_MINIMO}.")
-    comparador = graficas.objetivos(m.comparar_objetivos(MODELO, a))
+    metas = m.comparar_objetivos(MODELO, a)
+    comparador = graficas.objetivos(metas)
     tabla_temp = pd.DataFrame({
         "Semana": temp["semana"],
         "Fitness": temp["fitness"].round(0),
@@ -186,12 +200,17 @@ def analizar(edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, sem
         "### Qué hacer\n\n" + "\n".join(f"- {r}" for r in recs),
         texto_plan, estilo.calendario(semanas_plan, plan.DIAS, info["ventana"]), archivo,
         diagnostico, pronostico, tabla_esc, nota_peso, comparador,
-        graficas.carga(temp, info), graficas.preparacion(temp, info), tabla_temp,
+        fig_carga, fig_preparacion, tabla_temp,
         texto_alertas,
         gr.Tabs(selected="resumen"),
         # por si el usuario quiere guardar el objetivo o exportar el plan
         {**a, "probabilidad": d["probabilidad"], "plan": semanas_plan},
         "",
+        texto_competencia,
+        explicaciones.pronostico(curva_ftp, ftp, d["ftp_objetivo"]),
+        explicaciones.objetivos(metas, objetivo),
+        explicaciones.carga(temp, info),
+        explicaciones.preparacion(temp, info),
     )
 
 
@@ -228,7 +247,11 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
                     semanas = gr.Radio(m.HORIZONTES, value=24, label="Plazo (semanas)")
                     fecha_carrera = gr.Textbox(
                         label="Fecha de tu competencia (opcional)", placeholder="2027-03-15",
-                        info="Si la escribes, el plan termina ese día y reemplaza el plazo",
+                        info="Tu carrera principal: el plan termina ese día y reemplaza el plazo",
+                    )
+                    fecha_intermedia = gr.Textbox(
+                        label="¿Otra carrera antes? (opcional)", placeholder="2027-02-10",
+                        info="Una competencia a mitad del plan: te diremos cómo llegarás",
                     )
                     tipo = gr.Dropdown(plan.OBJETIVOS_TIPO, value="Subir mi FTP",
                                        label="¿Para qué entrenas?")
@@ -267,6 +290,7 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
             resumen = gr.HTML(
                 '<div class="heroe">Completa tu perfil y pulsa <b>Analizar mi rendimiento</b>.</div>'
             )
+            resumen_competencia = gr.Markdown()
             recomendaciones = gr.Markdown()
             with gr.Group():
                 investigacion = gr.Checkbox(
@@ -279,13 +303,18 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
             with gr.Accordion("Diagnóstico y pronóstico de FTP", open=False):
                 diagnostico = gr.Markdown()
                 plot_pronostico = gr.Plot(show_label=False)
+                explica_pronostico = gr.Markdown()
             with gr.Accordion("Escenarios y comparador de objetivos", open=False):
                 tabla_esc = gr.Dataframe(interactive=False)
                 nota_peso = gr.Markdown()
                 plot_objetivos = gr.Plot(show_label=False)
+                explica_objetivos = gr.Markdown()
             with gr.Accordion("Evolución semanal", open=False):
                 plot_carga = gr.Plot(show_label=False)
+                explica_carga = gr.Markdown()
                 plot_preparacion = gr.Plot(show_label=False)
+                explica_preparacion = gr.Markdown()
+                gr.Markdown(explicaciones.GLOSARIO)
                 tabla_temp = gr.Dataframe(interactive=False)
             with gr.Accordion("Alertas", open=False):
                 texto_alertas = gr.Markdown()
@@ -451,6 +480,11 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
             texto_gemelo = gr.Markdown()
             tabla_gemelo = gr.Dataframe(interactive=False, wrap=True)
             plot_gemelo = gr.Plot(show_label=False)
+            gr.Markdown(
+                "**Cómo leerla:** cada línea es una decisión para hoy. Mientras más **arriba**, "
+                "más descansado estarás ese día; por debajo de la línea punteada, vas cansado. "
+                "Donde las líneas se juntan, ya no se nota lo que hiciste hoy."
+            )
             texto_aprendizaje = gr.Markdown()
             gr.Markdown("*Estimación orientativa. No diagnostica sobreentrenamiento ni sustituye "
                         "a un médico.*")
@@ -468,6 +502,11 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
                 boton_extremo = gr.Button("Poner a prueba a mi gemelo", variant="stop")
                 texto_extremo = gr.Markdown()
                 plot_extremo = gr.Plot(show_label=False)
+                gr.Markdown(
+                    "**Cómo leerla:** la zona rosa es el reto. La **naranja** es la fatiga, la "
+                    "**azul** la forma que ganas y la **verde** lo que de verdad podrías rendir. "
+                    "Si la verde cae por debajo de donde empezó, el reto te costó más de lo que te dio."
+                )
                 tabla_extremo = gr.Dataframe(label="¿Cómo le iría a cada tipo?",
                                              interactive=False, wrap=True)
 
@@ -493,11 +532,12 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
         analizar,
         inputs=[edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, semanas,
                 aumento, bloque, dias, tipo, optimizar,
-                p5s, p1m, p5m, sexo, perfil_elegido, fecha_carrera],
+                p5s, p1m, p5m, sexo, perfil_elegido, fecha_carrera, fecha_intermedia],
         outputs=[resumen, recomendaciones, texto_plan, calendario, descarga,
                  diagnostico, plot_pronostico, tabla_esc, nota_peso, plot_objetivos,
                  plot_carga, plot_preparacion, tabla_temp, texto_alertas, pestanas,
-                 ultimo_analisis, estado_guardar],
+                 ultimo_analisis, estado_guardar, resumen_competencia, explica_pronostico,
+                 explica_objetivos, explica_carga, explica_preparacion],
     )
 
     ver = partial(cuenta.ver_progreso, MODELO)
