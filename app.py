@@ -9,6 +9,8 @@ import pandas as pd
 import club
 import cuenta
 import estilo
+import gemelo
+import gemelo_vista
 import graficas
 import modelo as m
 import perfil
@@ -374,6 +376,43 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
                 texto_panel = gr.Markdown()
                 tabla_panel = gr.Dataframe(interactive=False)
 
+        with gr.Tab("Gemelo", id="gemelo") as tab_gemelo:
+            gr.Markdown(
+                "## Tu gemelo digital · beta\n"
+                "Una copia simulada de ti: prueba en ella el entrenamiento antes de hacerlo."
+            )
+            gr.HTML(estilo.seccion("1. Elige tu gemelo"))
+            tipo_gemelo = gr.Radio(list(gemelo.TIPOS), value="Equilibrado", label="Tipo de gemelo")
+            texto_tipo = gr.Markdown(gemelo_vista.describir("Equilibrado"))
+            with gr.Accordion("Ver las versiones (10.000 atletas simulados)", open=False):
+                gr.Dataframe(gemelo_vista.tabla_versiones(), interactive=False)
+                gr.Markdown("Todos entrenaron el mismo plan de 12 semanas; cada tipo respondió distinto.")
+
+            gr.HTML(estilo.seccion("2. ¿Cómo amaneciste?"))
+            gr.Markdown("Los datos de tu reloj son opcionales. Deja en 0 lo que no tengas.")
+            with gr.Row():
+                chq_hrv = gr.Number(label="Variabilidad cardiaca, HRV (ms)", value=0)
+                chq_pulso = gr.Number(label="Pulso en reposo (lpm)", value=0)
+                chq_sueno = gr.Number(label="Horas de sueño", value=7.5)
+                chq_glucosa = gr.Number(label="Glucosa en ayunas (mg/dL)", value=0)
+            chq_sensacion = gr.Slider(1, 10, value=7, step=1, label="¿Cómo te sientes?",
+                                      info="1 = agotado · 10 = excelente")
+
+            gr.HTML(estilo.seccion("3. Pon a tu gemelo a entrenar"))
+            chq_sesion = gr.Dropdown(list(gemelo.SESIONES_HOY), value="VO2max",
+                                     label="¿Qué toca hoy en tu plan?")
+            chq_guardar = gr.Checkbox(
+                value=False,
+                label="Guardar mi chequeo de hoy para que el gemelo aprenda de mí (datos de salud)",
+            )
+            boton_gemelo = gr.Button("Consultar a mi gemelo", variant="primary", size="lg")
+            texto_gemelo = gr.Markdown()
+            tabla_gemelo = gr.Dataframe(interactive=False, wrap=True)
+            plot_gemelo = gr.Plot(show_label=False)
+            texto_aprendizaje = gr.Markdown()
+            gr.Markdown("*Estimación orientativa. No diagnostica sobreentrenamiento ni sustituye "
+                        "a un médico.*")
+
     with gr.Accordion("Cómo funciona", open=False):
         gr.Markdown(
             "Se simulan 10.000 ciclistas (Monte Carlo) y se entrena una regresión "
@@ -453,6 +492,17 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
         outputs=[estado_preferencias],
     ).success(club.ver_ranking, inputs=[sesion, orden], outputs=salida_ranking)
     ver_entrenador.expand(club.ver_panel, inputs=[sesion], outputs=[texto_panel, tabla_panel])
+
+    # Gemelo digital
+    tab_gemelo.select(gemelo_vista.sugerir, inputs=[edad, nivel],
+                      outputs=[tipo_gemelo, texto_tipo])
+    tipo_gemelo.input(gemelo_vista.describir, inputs=[tipo_gemelo], outputs=[texto_tipo])
+    boton_gemelo.click(
+        gemelo_vista.consultar,
+        inputs=[sesion, tipo_gemelo, horas, chq_hrv, chq_pulso, chq_sueno, chq_sensacion,
+                chq_glucosa, chq_sesion, chq_guardar],
+        outputs=[texto_gemelo, tabla_gemelo, plot_gemelo, texto_aprendizaje],
+    )
 
     ver_comunidad.expand(
         cuenta.comunidad, inputs=[sesion],

@@ -57,6 +57,20 @@ def progreso(df, puntos, ftp_meta):
     return fig
 
 
+def gemelo(resultados):
+    """Frescura prevista de los próximos días para cada decisión de hoy."""
+    fig = go.Figure()
+    for (nombre, r), color in zip(resultados.items(), (NARANJA, AZUL, "#1baf7a")):
+        fig.add_scatter(x=list(range(1, len(r["forma"]) + 1)), y=r["forma"], name=nombre,
+                        line=dict(color=color, width=2), hovertemplate="%{y:.0f}")
+    fig.add_hline(y=0, line=dict(color=GRIS, dash="dash"))
+    _estilo(fig, "Tu gemelo en los próximos días", "Días desde hoy",
+            "Frescura (arriba = descansado)", 400)
+    fig.update_layout(legend=dict(orientation="h", y=-0.25, yanchor="top", x=0, xanchor="left"),
+                      margin=dict(b=120, t=50))
+    return fig
+
+
 def carga(df, info):
     fig = go.Figure()
     fig.add_scatter(x=df["semana"], y=df["fitness"], name="Fitness",

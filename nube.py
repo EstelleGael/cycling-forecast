@@ -167,6 +167,18 @@ def panel_entrenador(sesion):
     return _con_sesion(sesion, "POST", "/rest/v1/rpc/panel_entrenador", json={})
 
 
+def guardar_chequeo(sesion, chequeo):
+    """Un chequeo por día: si se repite, se actualiza."""
+    _con_sesion(sesion, "POST", "/rest/v1/chequeos?on_conflict=user_id,fecha",
+                json={**chequeo, "user_id": sesion["id"] if sesion else None},
+                headers={"Prefer": "resolution=merge-duplicates"})
+
+
+def leer_chequeos(sesion):
+    filas = _con_sesion(sesion, "GET", "/rest/v1/chequeos?select=*&order=fecha.desc&limit=90")
+    return filas[::-1]
+
+
 def borrar_cuenta(sesion):
     """Borra la cuenta y, en cascada, todos sus datos."""
     _con_sesion(sesion, "POST", "/rest/v1/rpc/borrar_mi_cuenta", json={})

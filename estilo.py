@@ -127,7 +127,7 @@ button[role="tab"][aria-selected="true"] { color: #0b3d91 !important; }
 @media (max-width: 760px) {
   .gradio-container .main { padding-left: 12px !important; padding-right: 12px !important; }
   /* Incluye la copia oculta que Gradio usa para medir si las pestañas caben */
-  .tab-container button { font-size: 13px !important; padding-left: 6px !important; padding-right: 6px !important; }
+  .tab-container button { font-size: 12px !important; padding-left: 3px !important; padding-right: 3px !important; }
   .tarjetas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cabecera { padding: 20px; }
   .cabecera h1 { font-size: 23px; }

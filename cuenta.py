@@ -16,6 +16,8 @@ PRIVACIDAD = f"""**Qué guardamos:** tu correo, edad, estatura, nivel, experienc
 
 **En el Club:** también guardamos tus entrenamientos, kilómetros, nivel de esfuerzo y competencias.
 
+**En el Gemelo digital:** solo si marcas la casilla, guardamos tu chequeo diario (variabilidad cardiaca, pulso, sueño, cómo te sientes y, si la escribes, glucosa). Son datos de salud: solo los ves tú; ni los entrenadores ni otros usuarios tienen acceso.
+
 **Quién los ve:** tú. Y solo si lo activas en el Club:
 - *Clasificación:* los demás ven tu apodo, racha, número de sesiones, kilómetros y porcentaje de mejora. Nunca tu correo, peso ni edad.
 - *Entrenadores de Titanes:* ven tu apodo, actividad reciente, esfuerzo, racha y próxima competencia.

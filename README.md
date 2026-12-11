@@ -26,6 +26,21 @@ Responde a cuatro preguntas:
 | **Comunidad** | Peso y FTP medios, objetivos más populares y distribución de niveles |
 | **Club** | Registro de entrenamientos, racha, medallas, reto del mes, competencias, clasificación y panel del entrenador |
 
+### Gemelo digital (beta)
+
+- Se simulan 10.000 atletas con distinta velocidad de recuperación y respuesta al
+  entrenamiento, y se agrupan en cuatro tipos de gemelo.
+- Antes de entrenar, el ciclista ve qué pasaría si hace la sesión del plan, un
+  rodaje suave o descansa.
+- Un semáforo diario compara su variabilidad cardiaca, pulso en reposo, sueño y
+  sensaciones con sus propios valores normales.
+- Con al menos 14 chequeos y entrenamientos registrados, el gemelo ajusta los días
+  de recuperación a los datos de esa persona. Solo lo hace si la relación es clara.
+- La glucosa es opcional y solo genera un aviso cuando está fuera de rango.
+
+No diagnostica sobreentrenamiento ni sustituye a un médico. Requiere ejecutar
+`gemelo.sql` en Supabase.
+
 ### Club Titanes
 
 - La **racha** cuenta semanas seguidas con al menos 2 días de entrenamiento, para
@@ -90,6 +105,8 @@ ningún equipo profesional ni está avalado por ellos.
 | `cuenta.py` | Pantallas de cuenta, progreso y comunidad |
 | `club.py` | Rachas, medallas, competencias, clasificación y panel del entrenador |
 | `perfil.py` | Detección del perfil de ciclista |
+| `gemelo.py` | Gemelo digital: simulación, aprendizaje y semáforo |
+| `gemelo_vista.py` | Pantalla del gemelo digital |
 | `nube.py` | Conexión con Supabase (autenticación y datos) |
 | `progreso.py` | Comparación de resultados reales con el pronóstico |
 | `calibrar.py` | Mide si las probabilidades aciertan, con resultados reales |
