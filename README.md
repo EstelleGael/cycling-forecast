@@ -26,6 +26,17 @@ Responde a cuatro preguntas:
 | **Comunidad** | Peso y FTP medios, objetivos más populares y distribución de niveles |
 | **Club** | Registro de entrenamientos, racha, medallas, reto del mes, competencias, clasificación y panel del entrenador |
 
+### Equipo e integraciones
+
+- **Importar de Strava o Garmin:** archivos `.fit`, `.tcx` o `.gpx` que cada
+  persona descarga de su cuenta.
+- **Exportar a Zwift y Garmin:** cualquier semana del plan en `.zwo` y `.fit`.
+- **Panel del equipo:** quién muestra fatiga, quién dejó de entrenar y quién va bien.
+- **Sesiones asignadas:** el entrenador asigna o cambia sesiones a quienes le dieron
+  permiso. Requiere ejecutar `equipo.sql` en Supabase.
+- **WhatsApp:** enlaces con el mensaje ya escrito (resumen del equipo y aviso de
+  sesión). No se envía nada automáticamente.
+
 ### Gemelo digital (beta)
 
 - Se simulan 10.000 atletas con distinta velocidad de recuperación y respuesta al
@@ -108,6 +119,9 @@ ningún equipo profesional ni está avalado por ellos.
 | `cuenta.py` | Pantallas de cuenta, progreso y comunidad |
 | `club.py` | Rachas, medallas, competencias, clasificación y panel del entrenador |
 | `perfil.py` | Detección del perfil de ciclista |
+| `importar.py` | Lectura de archivos de Strava y Garmin |
+| `exportar.py` | Archivos para Zwift y Garmin |
+| `equipo.py` | Panel del equipo, sesiones asignadas y WhatsApp |
 | `gemelo.py` | Gemelo digital: simulación, aprendizaje y semáforo |
 | `gemelo_vista.py` | Pantalla del gemelo digital |
 | `nube.py` | Conexión con Supabase (autenticación y datos) |

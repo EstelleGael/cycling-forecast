@@ -179,6 +179,28 @@ def leer_chequeos(sesion):
     return filas[::-1]
 
 
+def mis_atletas(sesion):
+    return _con_sesion(sesion, "POST", "/rest/v1/rpc/mis_atletas", json={})
+
+
+def asignar(sesion, asignacion):
+    """Una sesión por atleta y día: asignar otra la reemplaza."""
+    _con_sesion(sesion, "POST", "/rest/v1/asignaciones?on_conflict=atleta_id,fecha",
+                json={**asignacion, "entrenador_id": sesion["id"] if sesion else None},
+                headers={"Prefer": "resolution=merge-duplicates"})
+
+
+def leer_asignaciones(sesion, atleta_id, desde):
+    return _con_sesion(sesion, "GET", "/rest/v1/asignaciones",
+                       params={"select": "*", "atleta_id": f"eq.{atleta_id}",
+                               "fecha": f"gte.{desde}", "order": "fecha.asc"})
+
+
+def quitar_asignacion(sesion, atleta_id, fecha):
+    _con_sesion(sesion, "DELETE", "/rest/v1/asignaciones",
+                params={"atleta_id": f"eq.{atleta_id}", "fecha": f"eq.{fecha}"})
+
+
 def borrar_cuenta(sesion):
     """Borra la cuenta y, en cascada, todos sus datos."""
     _con_sesion(sesion, "POST", "/rest/v1/rpc/borrar_mi_cuenta", json={})

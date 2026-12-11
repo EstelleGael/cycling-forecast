@@ -8,10 +8,13 @@ import pandas as pd
 
 import club
 import cuenta
+import equipo
 import estilo
+import exportar
 import gemelo
 import gemelo_vista
 import graficas
+import importar
 import modelo as m
 import perfil
 import plan
@@ -186,7 +189,8 @@ def analizar(edad, peso, estatura, ftp, horas, nivel, experiencia, objetivo, sem
         graficas.carga(temp, info), graficas.preparacion(temp, info), tabla_temp,
         texto_alertas,
         gr.Tabs(selected="resumen"),
-        {**a, "probabilidad": d["probabilidad"]},  # por si el usuario quiere guardarlo
+        # por si el usuario quiere guardar el objetivo o exportar el plan
+        {**a, "probabilidad": d["probabilidad"], "plan": semanas_plan},
         "",
     )
 
@@ -290,6 +294,10 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
             texto_plan = gr.Markdown("Completa tu perfil y pulsa **Analizar mi rendimiento**.")
             calendario = gr.HTML()
             descarga = gr.File(label="Descargar plan (se abre en Excel)")
+            with gr.Accordion("⌚ Enviar una semana a Zwift o Garmin", open=False):
+                semana_exportar = gr.Number(label="Número de semana", value=1, precision=0)
+                boton_exportar = gr.Button("Crear archivos")
+                archivo_exportado = gr.File(label="Archivos de la semana (.zip con instrucciones)")
 
         with gr.Tab("Progreso", id="progreso") as tab_progreso:
             with gr.Accordion("Mi cuenta", open=True):
@@ -335,7 +343,24 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
         with gr.Tab("Club", id="club") as tab_club:
             mi_club = gr.Markdown("Inicia sesión en **Progreso** para usar el club.")
 
-            with gr.Accordion("✅ Registrar entrenamiento", open=True):
+            with gr.Accordion("👟 Sesiones de mi entrenador", open=False) as ver_asignadas_mias:
+                texto_mis_sesiones = gr.Markdown()
+                archivo_mis_sesiones = gr.File(label="Archivos para Zwift y Garmin")
+
+            with gr.Accordion("📥 Importar de Strava o Garmin", open=False):
+                gr.Markdown(
+                    "Descarga tus entrenamientos y súbelos aquí (**.fit, .tcx o .gpx**):\n"
+                    "- **Strava** (en la web): abre la actividad → **⋯** → **Exportar original**.\n"
+                    "- **Garmin Connect** (en la web): abre la actividad → engrane ⚙️ → "
+                    "**Exportar archivo**."
+                )
+                archivos_importar = gr.File(label="Tus archivos", file_count="multiple",
+                                            file_types=[".fit", ".tcx", ".gpx", ".gz"])
+                boton_importar = gr.Button("Importar", variant="primary")
+                texto_importar = gr.Markdown()
+                tabla_importar = gr.Dataframe(interactive=False)
+
+            with gr.Accordion("✅ Registrar entrenamiento a mano", open=True):
                 with gr.Row():
                     act_tipo = gr.Dropdown(club.TIPOS_SESION, value="Rodaje suave",
                                            label="¿Qué hiciste?")
@@ -372,9 +397,26 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
                 boton_preferencias = gr.Button("Guardar preferencias")
                 estado_preferencias = gr.Markdown()
 
-            with gr.Accordion("📋 Panel del entrenador", open=False) as ver_entrenador:
+            with gr.Accordion("📋 Panel del equipo (entrenadores)", open=False) as ver_entrenador:
                 texto_panel = gr.Markdown()
                 tabla_panel = gr.Dataframe(interactive=False)
+                enlace_resumen = gr.Markdown()
+                gr.HTML(estilo.seccion("Asignar o cambiar una sesión"))
+                with gr.Row():
+                    atleta = gr.Dropdown(label="Atleta", choices=[], interactive=True)
+                    asig_fecha = gr.Textbox(label="Fecha", placeholder="Vacío = mañana")
+                    asig_tipo = gr.Dropdown(equipo.TIPOS, value="Sweet spot", label="Sesión")
+                with gr.Row():
+                    asig_escalon = gr.Slider(1, 6, value=3, step=1,
+                                             label="Dificultad (para intervalos)")
+                    asig_minutos = gr.Number(label="Minutos (para rodajes)", value=90)
+                asig_notas = gr.Textbox(label="Nota para el atleta", max_length=500)
+                with gr.Row():
+                    boton_asignar = gr.Button("Asignar sesión", variant="primary")
+                    boton_quitar = gr.Button("Quitar la de esa fecha")
+                texto_asignar = gr.Markdown()
+                tabla_asignadas = gr.Dataframe(label="Próximas sesiones de este atleta",
+                                               interactive=False, wrap=True)
 
         with gr.Tab("Gemelo", id="gemelo") as tab_gemelo:
             gr.Markdown(
@@ -507,7 +549,27 @@ with gr.Blocks(title=f"Cycling Forecast · {estilo.MARCA}") as demo:
         club.guardar_preferencias, inputs=[sesion, apodo, en_ranking, comparte],
         outputs=[estado_preferencias],
     ).success(club.ver_ranking, inputs=[sesion, orden], outputs=salida_ranking)
-    ver_entrenador.expand(club.ver_panel, inputs=[sesion], outputs=[texto_panel, tabla_panel])
+    ver_entrenador.expand(equipo.ver_equipo, inputs=[sesion],
+                          outputs=[texto_panel, tabla_panel, enlace_resumen, atleta])
+    atleta.change(equipo.ver_asignadas, inputs=[sesion, atleta], outputs=[tabla_asignadas])
+    boton_asignar.click(
+        equipo.asignar,
+        inputs=[sesion, atleta, asig_fecha, asig_tipo, asig_escalon, asig_minutos, asig_notas],
+        outputs=[texto_asignar, tabla_asignadas],
+    )
+    boton_quitar.click(equipo.quitar, inputs=[sesion, atleta, asig_fecha],
+                       outputs=[texto_asignar, tabla_asignadas])
+    ver_asignadas_mias.expand(equipo.mis_sesiones, inputs=[sesion, ftp],
+                              outputs=[texto_mis_sesiones, archivo_mis_sesiones])
+
+    # Importar y exportar
+    boton_importar.click(importar.importar, inputs=[sesion, archivos_importar, ftp],
+                         outputs=[texto_importar, tabla_importar]
+                         ).success(club.mi_resumen, inputs=[sesion], outputs=[mi_club])
+    boton_exportar.click(
+        partial(exportar.exportar_semana, dias=plan.DIAS),
+        inputs=[ultimo_analisis, semana_exportar], outputs=[archivo_exportado],
+    )
 
     # Gemelo digital
     tab_gemelo.select(gemelo_vista.sugerir, inputs=[edad, nivel],

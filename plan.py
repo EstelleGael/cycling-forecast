@@ -85,8 +85,26 @@ def _tss(minutos, intensidad):
     return minutos / 60 * intensidad ** 2 * 100
 
 
-def _sesion(titulo, minutos, pasos, tss, intensos=0, clave=False):
-    return dict(titulo=titulo, minutos=minutos, pasos=pasos, tss=tss, intensos=intensos, clave=clave)
+def _sesion(titulo, minutos, pasos, tss, intensos=0, clave=False, bloques=()):
+    return dict(titulo=titulo, minutos=minutos, pasos=pasos, tss=tss, intensos=intensos,
+                clave=clave, bloques=list(bloques))
+
+
+def _bloques_intervalos(tipo, reps, minutos, bajo, alto, descanso):
+    """Pasos con tiempos y potencia, para exportar a Zwift y Garmin."""
+    bloques = [("Calentamiento", 900, 0.50, 0.70, "calentar")]
+    for i in range(reps):
+        if tipo == "sprint":
+            bloques += [("Sprint", 15, 1.50, 2.00, "activo"), ("Suave", 45, 0.40, 0.55, "descanso")]
+        elif tipo == "cortas":
+            for _ in range(int(minutos * 60 // 45)):
+                bloques += [("Fuerte", 30, bajo, alto, "activo"), ("Suave", 15, 0.40, 0.55, "descanso")]
+        else:
+            bloques.append((f"Serie {i + 1}", minutos * 60, bajo, alto, "activo"))
+        if i < reps - 1:
+            bloques.append(("Descanso", descanso * 60, 0.40, 0.55, "descanso"))
+    bloques.append(("Vuelta a la calma", 600, 0.40, 0.55, "enfriar"))
+    return bloques
 
 
 def _intervalos(tipo, paso, ftp, recorte=1.0):
@@ -107,7 +125,8 @@ def _intervalos(tipo, paso, ftp, recorte=1.0):
         f"Vuelta a la calma: 10 min a {_watts(ftp, 0.40, 0.55)}",
     ]
     tss = _tss(15, 0.6) + _tss(trabajo, (bajo + alto) / 2) + _tss(descansos, 0.5) + _tss(10, 0.5)
-    return _sesion(s["nombre"], total, pasos, tss, intensos=trabajo, clave=True)
+    return _sesion(s["nombre"], total, pasos, tss, intensos=trabajo, clave=True,
+                   bloques=_bloques_intervalos(tipo, reps, minutos, bajo, alto, s["descanso"]))
 
 
 def _test_ftp(ftp):
@@ -118,8 +137,13 @@ def _test_ftp(ftp):
         "Tu nuevo FTP = potencia media de esos 20 min × 0.95",
         "Vuelta a la calma: 10 min. Registra el resultado en la pestaña Progreso",
     ]
+    bloques = [("Calentamiento", 1200, 0.50, 0.70, "calentar"),
+               ("5 min fuertes", 300, 0.95, 1.05, "activo"),
+               ("Suave", 600, 0.40, 0.55, "descanso"),
+               ("20 min al maximo", 1200, 1.00, 1.10, "activo"),
+               ("Vuelta a la calma", 600, 0.40, 0.55, "enfriar")]
     return _sesion("Test de FTP", 65, pasos, _tss(20, 0.6) + _tss(25, 0.9) + _tss(20, 0.5),
-                   intensos=25, clave=True)
+                   intensos=25, clave=True, bloques=bloques)
 
 
 def _fondo(titulo, minutos, ftp, extra=None):
@@ -127,7 +151,8 @@ def _fondo(titulo, minutos, ftp, extra=None):
              "Deberías poder conversar"]
     if extra:
         pasos.append(extra)
-    return _sesion(titulo, minutos, pasos, _tss(minutos, 0.65))
+    return _sesion(titulo, minutos, pasos, _tss(minutos, 0.65),
+                   bloques=[("Zona 2", round(minutos) * 60, 0.56, 0.75, "activo")])
 
 
 def _gimnasio(fase):
