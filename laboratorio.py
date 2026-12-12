@@ -50,18 +50,32 @@ def _gemelo_de(sesion, tipo, horas):
     return (a, True) if a["aprendio"] else (base, False)
 
 
+def _numero(valor):
+    """Acepta 0,72 y 0.72. Devuelve None si no es un número."""
+    if isinstance(valor, str):
+        valor = valor.strip().replace(",", ".")
+    try:
+        numero = float(valor)
+    except (TypeError, ValueError):
+        return None
+    return None if numero != numero else numero  # descarta NaN
+
+
 def _leer_tabla(tabla):
     filas = []
     for _, f in pd.DataFrame(tabla).iterrows():
-        nombre = str(f.iloc[0]).strip() or "Plan"
-        horas, intensidad, descanso = f.iloc[1], f.iloc[2], f.iloc[3]
-        if pd.isna(horas) or not 1 <= horas <= 30:
-            raise gr.Error(f"«{nombre}»: las horas por semana deben estar entre 1 y 30.")
-        if pd.isna(intensidad) or not 0.5 <= intensidad <= 0.95:
-            raise gr.Error(f"«{nombre}»: la intensidad (IF) debe estar entre 0,50 y 0,95.")
-        if pd.isna(descanso) or not 0 <= descanso <= 5:
-            raise gr.Error(f"«{nombre}»: los días de descanso deben estar entre 0 y 5.")
-        filas.append((nombre, float(horas), float(intensidad), int(descanso)))
+        nombre = "" if pd.isna(f.iloc[0]) else str(f.iloc[0]).strip()
+        nombre = nombre or "Plan"
+        horas, intensidad, descanso = (_numero(f.iloc[1]), _numero(f.iloc[2]),
+                                       _numero(f.iloc[3]))
+        if horas is None or not 1 <= horas <= 30:
+            raise gr.Error(f"«{nombre}»: las horas por semana deben ser un número entre 1 y 30.")
+        if intensidad is None or not 0.5 <= intensidad <= 0.95:
+            raise gr.Error(f"«{nombre}»: la intensidad (IF) debe ser un número entre 0,50 y 0,95 "
+                           "(0,65 = suave, 0,75 = moderada, 0,85 = dura).")
+        if descanso is None or not 0 <= descanso <= 5:
+            raise gr.Error(f"«{nombre}»: los días de descanso deben ser un número entre 0 y 5.")
+        filas.append((nombre, horas, intensidad, int(round(descanso))))
     return filas
 
 
